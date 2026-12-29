@@ -192,6 +192,212 @@ class SettingsGroupPage extends StatelessWidget {
   }
 }
 
+/// Coordinates scrolling to and briefly highlighting a setting chosen from
+/// search results. Each [reveal] increments [token] so picking the same
+/// setting twice replays the scroll and slow flash.
+class SettingsHighlightController extends ChangeNotifier {
+  String? _target;
+  String? _targetLabel;
+  int _token = 0;
+  int _scrolledToken = 0;
+
+  String? get target => _target;
+  int get token => _token;
+
+  void reveal(String target, {String? label}) {
+    _target = target;
+    _targetLabel = label ?? translate(target);
+    _token++;
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_target == null) return;
+    _target = null;
+    _targetLabel = null;
+    notifyListeners();
+  }
+
+  bool matches(Iterable<String> keys) {
+    final t = _target;
+    if (t == null || t.isEmpty) return false;
+    final label = _targetLabel;
+    for (final k in keys) {
+      if (k == t || (label != null && k == label)) return true;
+    }
+    return false;
+  }
+
+  /// Marks [token] as having triggered a scroll so only one matching widget
+  /// scrolls per [reveal].
+  bool consumeScroll(int token) {
+    if (_scrolledToken == token || _token != token) return false;
+    _scrolledToken = token;
+    return true;
+  }
+
+  /// Clears the highlight when the animation for [token] finishes, unless a
+  /// newer [reveal] replaced it.
+  void complete(int token) {
+    if (_token == token && _target != null) {
+      clear();
+    }
+  }
+}
+
+class SettingsHighlightScope
+    extends InheritedNotifier<SettingsHighlightController> {
+  const SettingsHighlightScope({
+    super.key,
+    required SettingsHighlightController notifier,
+    required super.child,
+  }) : super(notifier: notifier);
+
+  static SettingsHighlightController? maybeOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SettingsHighlightScope>()
+          ?.notifier;
+}
+
+/// Wraps a settings row or section so choosing it in search scrolls it into
+/// view and plays a slow two-pulse accent flash without shifting layout.
+class SettingsHighlightTarget extends StatefulWidget {
+  const SettingsHighlightTarget({
+    super.key,
+    required this.targets,
+    required this.child,
+  });
+
+  final List<String> targets;
+  final Widget child;
+
+  static const Duration flashDuration = Duration(milliseconds: 2400);
+  static const Duration scrollDuration = Duration(milliseconds: 350);
+
+  @override
+  State<SettingsHighlightTarget> createState() =>
+      _SettingsHighlightTargetState();
+}
+
+class _SettingsHighlightTargetState extends State<SettingsHighlightTarget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: SettingsHighlightTarget.flashDuration,
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        final token = _activeToken;
+        if (token != null) {
+          _scope?.complete(token);
+        }
+      }
+    });
+
+  late final Animation<double> _pulse = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(begin: 0.0, end: 1.0)
+          .chain(CurveTween(curve: Curves.easeOut)),
+      weight: 15,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: 1.0, end: 0.25)
+          .chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 25,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: 0.25, end: 0.9)
+          .chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 20,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: 0.9, end: 0.0)
+          .chain(CurveTween(curve: Curves.easeOut)),
+      weight: 40,
+    ),
+  ]).animate(_anim);
+
+  SettingsHighlightController? _scope;
+  int _lastToken = 0;
+  int? _activeToken;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = SettingsHighlightScope.maybeOf(context);
+    _checkTarget();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsHighlightTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _checkTarget();
+  }
+
+  void _checkTarget() {
+    final scope = _scope;
+    if (scope == null) return;
+    if (!scope.matches(widget.targets)) return;
+    final token = scope.token;
+    if (token == _lastToken) return;
+    _lastToken = token;
+    _activeToken = token;
+
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final current = _scope;
+      if (current == null || current.token != token) return;
+      if (current.consumeScroll(token)) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.35,
+          duration: reduceMotion
+              ? Duration.zero
+              : SettingsHighlightTarget.scrollDuration,
+          curve: Curves.easeOutCubic,
+        );
+      }
+      if (reduceMotion) {
+        current.complete(token);
+      } else {
+        _anim.forward(from: 0);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.nd;
+    return AnimatedBuilder(
+      animation: _pulse,
+      child: widget.child,
+      builder: (context, child) {
+        final v = _pulse.value;
+        if (v <= 0) return child!;
+        final barColor = Color.lerp(Colors.transparent, c.accent, v * 0.75)!;
+        final fillColor = Color.lerp(Colors.transparent, c.accentTint, v)!;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: fillColor,
+            borderRadius: NdSize.r,
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: NdSize.r,
+            border: Border(left: BorderSide(color: barColor, width: 3)),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
 /// A section: heading, one sentence, rows.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
@@ -200,17 +406,19 @@ class SettingsSection extends StatelessWidget {
     this.lead,
     required this.children,
     this.trailing,
+    this.targetKey,
   });
 
   final String title;
   final String? lead;
   final List<Widget> children;
   final List<Widget>? trailing;
+  final String? targetKey;
 
   @override
   Widget build(BuildContext context) {
     final t = context.ndText;
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.only(top: 36),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,6 +436,11 @@ class SettingsSection extends StatelessWidget {
         ],
       ),
     );
+    if (SettingsHighlightScope.maybeOf(context) == null) return content;
+    return SettingsHighlightTarget(
+      targets: [title, if (targetKey != null) targetKey!],
+      child: content,
+    );
   }
 }
 
@@ -241,6 +454,7 @@ class SettingsRow extends StatelessWidget {
     this.enabled = true,
     this.below,
     this.rule = true,
+    this.targetKey,
   });
 
   final String label;
@@ -251,6 +465,7 @@ class SettingsRow extends StatelessWidget {
   /// Extra content under the label (a field, a folder path).
   final Widget? below;
   final bool rule;
+  final String? targetKey;
 
   /// The row's control, named by the row's label when it has no name of
   /// its own: a switch, a choice or a select beside the label is otherwise
@@ -275,7 +490,7 @@ class SettingsRow extends StatelessWidget {
     final c = context.nd;
     final t = context.ndText;
     final control = _namedControl;
-    return Container(
+    final row = Container(
       constraints: const BoxConstraints(minHeight: 58),
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
@@ -309,6 +524,11 @@ class SettingsRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (SettingsHighlightScope.maybeOf(context) == null) return row;
+    return SettingsHighlightTarget(
+      targets: [label, if (targetKey != null) targetKey!],
+      child: row,
     );
   }
 }

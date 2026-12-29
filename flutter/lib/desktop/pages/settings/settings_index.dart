@@ -73,6 +73,22 @@ String settingsEntryText(SettingsIndexEntry e,
   return text == key ? '' : text;
 }
 
+/// The row or section key that selecting [e] in search scrolls to and
+/// highlights. Select-option entries share a dropdown row named by their
+/// description key (`nd-desc:<row>`).
+String settingsEntryTargetKey(SettingsIndexEntry e) {
+  switch (e.desc) {
+    case 'nd-desc:nd-set-row-access':
+      return 'nd-set-row-access';
+    case 'nd-desc:nd-set-row-how-someone-gets-in':
+      return 'nd-set-row-how-someone-gets-in';
+    case 'nd-desc:nd-set-row-which-password-works':
+      return 'nd-set-row-which-password-works';
+    default:
+      return e.label;
+  }
+}
+
 const kSettingsIndex = <SettingsIndexEntry>[
   SettingsIndexEntry('general', 'nd-sec-language-and-look', 'Language', 'nd-desc:Language', 'select', false, 'System (English)', ['System (English)', 'every language the client has'], ''),
   SettingsIndexEntry('general', 'nd-sec-language-and-look', 'nd-set-appearance', 'nd-desc:Theme', 'seg', false, '2', ['Light', 'Dark', 'System'], ''),

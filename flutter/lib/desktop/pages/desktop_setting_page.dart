@@ -191,11 +191,13 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     Get.delete<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
     // Get.delete does not dispose a plain ChangeNotifier.
     controller.dispose();
+    _highlight.dispose();
     super.dispose();
   }
 
   final _search = TextEditingController();
   final _query = ''.obs;
+  final _highlight = SettingsHighlightController();
 
   /// Whether a permanent password is set, for its search hit; read when a
   /// search starts.
@@ -245,13 +247,18 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     }
   }
 
-  void _select(SettingsTabKey key) {
+  void _select(SettingsTabKey key, {String? target}) {
     final index = DesktopSettingPage.tabKeys.indexOf(key);
     if (index == -1) return;
     _search.clear();
     _query.value = '';
     selectedTab.value = key;
     controller.jumpToPage(index);
+    if (target != null) {
+      _highlight.reveal(target);
+    } else {
+      _highlight.clear();
+    }
   }
 
   List<Widget> _children() {
@@ -329,7 +336,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         label: label,
         description: desc,
         path: '${_groupLabel(key)}, ${translate(e.section)}',
-        onTap: () => _select(key),
+        onTap: () => _select(key, target: settingsEntryTargetKey(e)),
       ));
     }
     return hits;
@@ -390,10 +397,13 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
               color: context.nd.bg,
               child: Obx(() => SettingsContent(
                     searching: _query.value.isNotEmpty,
-                    pages: PageView(
-                      controller: controller,
-                      physics: NeverScrollableScrollPhysics(),
-                      children: _children(),
+                    pages: SettingsHighlightScope(
+                      notifier: _highlight,
+                      child: PageView(
+                        controller: controller,
+                        physics: NeverScrollableScrollPhysics(),
+                        children: _children(),
+                      ),
                     ),
                     results: _query.value.isEmpty
                         ? const SizedBox.shrink()
@@ -761,6 +771,7 @@ class _GeneralState extends State<_General> {
           {bool change = false}) {
         return SettingsRow(
           label: tr(labelKey),
+          targetKey: change ? 'nd-set-row-recordings-folder' : labelKey,
           below: GestureDetector(
             onTap: exists ? () => launchUrl(Uri.file(dir)) : null,
             child: Text(dir,
@@ -1015,6 +1026,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         child: Consumer<ServerModel>(builder: ((context, model, child) {
           return SettingsRow(
             label: formatGroupedId(model.serverId.text),
+            targetKey: 'Change ID',
             control: NdButton(
                 label: translate('Change ID'),
                 size: NdButtonSize.sm,
@@ -1056,6 +1068,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
     return _Card(title: 'Permissions', children: [
       SettingsRow(
         label: tr('nd-set-row-access'),
+        targetKey: 'nd-set-row-access',
         description: translateOrNull('nd-desc:nd-set-row-access'),
         control: NdSelect<String>(
           options: [
@@ -1241,6 +1254,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                   .marginOnly(bottom: 8),
             SettingsRow(
               label: tr('nd-set-row-how-someone-gets-in'),
+              targetKey: 'nd-set-row-how-someone-gets-in',
               description:
                   translateOrNull('nd-desc:nd-set-row-how-someone-gets-in'),
               control: NdSelect<String>(
@@ -1261,6 +1275,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             if (usePassword)
               SettingsRow(
                 label: tr('nd-set-row-which-password-works'),
+                targetKey: 'nd-set-row-which-password-works',
                 description:
                     translateOrNull('nd-desc:nd-set-row-which-password-works'),
                 control: NdSelect<String>(
@@ -1922,7 +1937,7 @@ class _DisplayState extends State<DesktopDisplaySettings> {
       setState(() {});
     }
 
-    return GestureDetector(
+    final row = GestureDetector(
         child: Row(
           children: [
             Checkbox(
@@ -1935,6 +1950,11 @@ class _DisplayState extends State<DesktopDisplaySettings> {
           ],
         ).marginOnly(left: _kCheckBoxLeftMargin),
         onTap: isOptFixed ? null : () => onChanged(!value));
+    if (SettingsHighlightScope.maybeOf(context) == null) return row;
+    return SettingsHighlightTarget(
+      targets: [label, translate(label)],
+      child: row,
+    );
   }
 
   Widget other(BuildContext context) {
@@ -1959,7 +1979,7 @@ class _AccountState extends State<_Account> {
   }
 
   Widget accountAction() {
-    return Obx(() => _Button(
+    final action = Obx(() => _Button(
         gFFI.userModel.userName.value.isEmpty
             ? 'Login'
             : '${translate('Logout')} (${gFFI.userModel.accountLabelWithHandle})',
@@ -1968,6 +1988,11 @@ class _AccountState extends State<_Account> {
                   ? loginDialog()
                   : logOutConfirmDialog()
             }));
+    if (SettingsHighlightScope.maybeOf(context) == null) return action;
+    return SettingsHighlightTarget(
+      targets: const ['nd-set-row-not-signed-in'],
+      child: action,
+    );
   }
 
   Widget useInfo() {
@@ -2493,9 +2518,12 @@ class _BrandingState extends State<_Branding> {
                   child: Text(translate('Save branding')),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _onClear,
-                  child: Text(translate('Clear branding')),
+                SettingsHighlightTarget(
+                  targets: ['Clear branding', translate('Clear branding')],
+                  child: ElevatedButton(
+                    onPressed: _onClear,
+                    child: Text(translate('Clear branding')),
+                  ),
                 ),
               ],
             ).marginOnly(left: _kContentHMargin, top: 6),
@@ -2600,6 +2628,7 @@ Widget _Card(
     List<Widget>? title_suffix}) {
   return SettingsSection(
     title: translate(title),
+    targetKey: title,
     lead: translateOrNull('$title-lead'),
     trailing: title_suffix,
     children: children,
@@ -2655,6 +2684,7 @@ Widget _OptionCheckBox(
   final canChange = enabled && !isOptFixed && !managed;
   return Obx(() => SettingsRow(
         label: translate(label),
+        targetKey: label,
         description: managed
             ? translate('nd-managed-by-admin')
             : isOptFixed && BrandingModel.current.hasCompanyName
@@ -2879,9 +2909,12 @@ Widget _Button(String label, Function() onPressed,
   if (tip != null) {
     button = Tooltip(message: translate(tip), child: button);
   }
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(children: [button]),
+  return SettingsHighlightTarget(
+    targets: [label, translate(label)],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(children: [button]),
+    ),
   );
 }
 
