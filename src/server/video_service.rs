@@ -1112,28 +1112,34 @@ fn get_encoder_config(
     match negotiated_codec {
         CodecFormat::H264 | CodecFormat::H265 => {
             #[cfg(feature = "vram")]
-            if let Some(feature) = VRamEncoder::try_get(&c.device(), negotiated_codec) {
-                return EncoderCfg::VRAM(VRamEncoderConfig {
-                    device: c.device(),
-                    width: c.width,
-                    height: c.height,
-                    quality,
-                    fps: _fps,
-                    feature,
-                    keyframe_interval,
-                });
+            if scrap::codec::enable_vram_option(true) {
+                let allow_10bit =
+                    negotiated_codec == CodecFormat::H265 && Encoder::all_support_10bit(negotiated_codec);
+                if let Some(feature) = VRamEncoder::try_get(&c.device(), negotiated_codec, allow_10bit) {
+                    return EncoderCfg::VRAM(VRamEncoderConfig {
+                        device: c.device(),
+                        width: c.width,
+                        height: c.height,
+                        quality,
+                        fps: _fps,
+                        feature,
+                        keyframe_interval,
+                    });
+                }
             }
             #[cfg(feature = "hwcodec")]
-            if let Some(hw) = HwRamEncoder::try_get(negotiated_codec) {
-                return EncoderCfg::HWRAM(HwRamEncoderConfig {
-                    name: hw.name,
-                    mc_name: hw.mc_name,
-                    width: c.width,
-                    height: c.height,
-                    quality,
-                    fps: _fps,
-                    keyframe_interval,
-                });
+            if scrap::codec::enable_hwcodec_option() {
+                if let Some(hw) = HwRamEncoder::try_get(negotiated_codec) {
+                    return EncoderCfg::HWRAM(HwRamEncoderConfig {
+                        name: hw.name,
+                        mc_name: hw.mc_name,
+                        width: c.width,
+                        height: c.height,
+                        quality,
+                        fps: _fps,
+                        keyframe_interval,
+                    });
+                }
             }
             EncoderCfg::VPX(VpxEncoderConfig {
                 width: c.width as _,
@@ -1154,12 +1160,45 @@ fn get_encoder_config(
             },
             keyframe_interval,
         }),
-        CodecFormat::AV1 => EncoderCfg::AOM(AomEncoderConfig {
-            width: c.width as _,
-            height: c.height as _,
-            quality,
-            keyframe_interval,
-        }),
+        CodecFormat::AV1 => {
+            #[cfg(feature = "vram")]
+            if scrap::codec::enable_vram_option(true) {
+                let allow_10bit = Encoder::all_support_10bit(CodecFormat::AV1);
+                if let Some(feature) =
+                    VRamEncoder::try_get(&c.device(), CodecFormat::AV1, allow_10bit)
+                {
+                    return EncoderCfg::VRAM(VRamEncoderConfig {
+                        device: c.device(),
+                        width: c.width,
+                        height: c.height,
+                        quality,
+                        fps: _fps,
+                        feature,
+                        keyframe_interval,
+                    });
+                }
+            }
+            #[cfg(feature = "hwcodec")]
+            if scrap::codec::enable_hwcodec_option() {
+                if let Some(hw) = HwRamEncoder::try_get(CodecFormat::AV1) {
+                    return EncoderCfg::HWRAM(HwRamEncoderConfig {
+                        name: hw.name,
+                        mc_name: hw.mc_name,
+                        width: c.width,
+                        height: c.height,
+                        quality,
+                        fps: _fps,
+                        keyframe_interval,
+                    });
+                }
+            }
+            EncoderCfg::AOM(AomEncoderConfig {
+                width: c.width as _,
+                height: c.height as _,
+                quality,
+                keyframe_interval,
+            })
+        }
         _ => EncoderCfg::VPX(VpxEncoderConfig {
             width: c.width as _,
             height: c.height as _,
