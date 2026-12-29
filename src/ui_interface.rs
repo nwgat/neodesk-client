@@ -857,7 +857,11 @@ pub fn get_new_version() -> String {
 
 #[inline]
 pub fn get_version() -> String {
-    crate::VERSION.to_owned()
+    if crate::VERSION.contains("test") {
+        crate::VERSION.to_owned()
+    } else {
+        format!("{}-test", crate::VERSION)
+    }
 }
 
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
