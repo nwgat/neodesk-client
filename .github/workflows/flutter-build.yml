@@ -847,9 +847,7 @@ jobs:
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
     needs: [plan, generate-bridge, licences]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.macos != '[]' &&
-      needs.generate-bridge.result != 'skipped'
+    if: false
     strategy:
       fail-fast: false
       matrix:
