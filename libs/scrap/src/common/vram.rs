@@ -244,27 +244,36 @@ impl EncoderApi for VRamEncoder {
 }
 
 impl VRamEncoder {
-    pub fn try_get(device: &AdapterDevice, format: CodecFormat) -> Option<FeatureContext> {
+    pub fn try_get(
+        device: &AdapterDevice,
+        format: CodecFormat,
+        allow_10bit: bool,
+    ) -> Option<FeatureContext> {
         let v: Vec<_> = Self::available(format)
             .drain(..)
             .filter(|e| e.luid == device.luid)
             .collect();
         if v.len() > 0 {
-            // Prefer 10-bit when available (FFMPEG first, then native driver e.g. AMF).
+            if allow_10bit {
+                // Prefer 10-bit when available and supported by all peers (FFMPEG first, then native driver e.g. AMF).
+                if let Some(ctx) = v
+                    .iter()
+                    .find(|c| c.bit_depth == 10 && c.driver == Driver::FFMPEG)
+                {
+                    return Some(ctx.clone());
+                }
+                if let Some(ctx) = v.iter().find(|c| c.bit_depth == 10) {
+                    return Some(ctx.clone());
+                }
+            }
+            // Fall back to 8-bit, preferring ffmpeg. Never pick 10-bit if allow_10bit is false.
             if let Some(ctx) = v
                 .iter()
-                .find(|c| c.bit_depth == 10 && c.driver == Driver::FFMPEG)
+                .find(|c| c.bit_depth == 8 && c.driver == Driver::FFMPEG)
             {
                 return Some(ctx.clone());
             }
-            if let Some(ctx) = v.iter().find(|c| c.bit_depth == 10) {
-                return Some(ctx.clone());
-            }
-            // Fall back to 8-bit, preferring ffmpeg.
-            if let Some(ctx) = v.iter().find(|c| c.driver == Driver::FFMPEG) {
-                return Some(ctx.clone());
-            }
-            Some(v[0].clone())
+            v.iter().find(|c| c.bit_depth == 8).cloned()
         } else {
             None
         }
