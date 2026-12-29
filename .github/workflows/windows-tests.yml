@@ -34,6 +34,9 @@ on:
       - "src/server/clipboard_service.rs"
       - "src/server/connection.rs"
       - "src/server/display_service.rs"
+      - "src/server/video_service.rs"
+      - "src/server/video_qos.rs"
+      - "src/server/video_qos/**"
       - "libs/scrap/src/dxgi/**"
       - "libs/clipboard/**"
       - "libs/remote_printer/**"
@@ -144,7 +147,8 @@ jobs:
         timeout-minutes: 10
         run: >-
           cargo test --locked --features headless --lib -- --show-output
-          "server::clipboard_service::" "privacy_mode::" "reg_display_settings::" "virtual_display_manager::"
+          "server::clipboard_service::" "server::video_service::" "server::video_qos::"
+          "privacy_mode::" "reg_display_settings::" "virtual_display_manager::"
           "ipc::portable::" "ipc::cm_pipe::" "server::portable_service::" "platform::windows::acl::"
           "fleet::place::" "fleet::wazuh::win::"
           "platform::windows::install" "platform::windows::verified_update" "update_hash::"
