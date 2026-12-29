@@ -487,7 +487,74 @@ impl HwRamDecoderImage<'_> {
                 ));
             }
             AVPixelFormat::AV_PIX_FMT_P010LE => {
-                bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt());
+                if width <= 0 || height <= 0 {
+                    return Ok(());
+                }
+                if frame.data.len() < 2 || frame.linesize.len() < 2 {
+                    bail!(
+                        "invalid P010LE frame plane count: data={}, linesize={}",
+                        frame.data.len(),
+                        frame.linesize.len()
+                    );
+                }
+                let f = match rgb.fmt() {
+                    ImageFormat::ARGB => NV12ToARGB,
+                    ImageFormat::ABGR => NV12ToABGR,
+                    _ => bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt()),
+                };
+                let w = width as usize;
+                let h = height as usize;
+                let cw = (w + 1) / 2;
+                let ch = (h + 1) / 2;
+                let ls0 = frame.linesize[0] as usize;
+                let ls1 = frame.linesize[1] as usize;
+                if frame.linesize[0] <= 0
+                    || frame.linesize[1] <= 0
+                    || frame.data[0].len() < (h - 1) * ls0 + w * 2
+                    || frame.data[1].len() < (ch - 1) * ls1 + cw * 4
+                {
+                    bail!(
+                        "invalid P010LE frame bounds: {}x{}, linesize=({}, {}), data=({}, {})",
+                        w,
+                        h,
+                        frame.linesize[0],
+                        frame.linesize[1],
+                        frame.data[0].len(),
+                        frame.data[1].len()
+                    );
+                }
+                let y_len = w * h;
+                let uv_stride = cw * 2;
+                let uv_len = uv_stride * ch;
+                // Reuse the scratch buffer to pack 8-bit NV12 (high byte of each LE u16 sample).
+                i420.resize(y_len + uv_len, 0);
+                let (y_dst, uv_dst) = i420.split_at_mut(y_len);
+                let y_src = &frame.data[0];
+                for row in 0..h {
+                    let src_row = &y_src[row * ls0..row * ls0 + w * 2];
+                    let dst_row = &mut y_dst[row * w..(row + 1) * w];
+                    for x in 0..w {
+                        dst_row[x] = src_row[x * 2 + 1];
+                    }
+                }
+                let uv_src = &frame.data[1];
+                for row in 0..ch {
+                    let src_row = &uv_src[row * ls1..row * ls1 + cw * 4];
+                    let dst_row = &mut uv_dst[row * uv_stride..(row + 1) * uv_stride];
+                    for x in 0..uv_stride {
+                        dst_row[x] = src_row[x * 2 + 1];
+                    }
+                }
+                call_yuv!(f(
+                    y_dst.as_ptr(),
+                    w as _,
+                    uv_dst.as_ptr(),
+                    uv_stride as _,
+                    rgb.raw.as_mut_ptr(),
+                    bytes_per_row as _,
+                    width,
+                    height,
+                ));
             }
         }
         Ok(())
