@@ -1985,7 +1985,17 @@ pub fn main_has_vram() -> SyncReturn<bool> {
 
 pub fn main_supported_hwdecodings() -> SyncReturn<String> {
     let decoding = supported_hwdecodings();
-    let msg = HashMap::from([("h264", decoding.0), ("h265", decoding.1)]);
+    let msg = HashMap::from([
+        ("h264", decoding.h264),
+        ("h264_hw", decoding.h264_hw),
+        ("h265", decoding.h265),
+        ("h265_hw", decoding.h265_hw),
+        ("h265_10bit", decoding.h265_10bit),
+        ("h265_hdr", decoding.h265_hdr),
+        ("av1_hw", decoding.av1_hw),
+        ("av1_10bit", decoding.av1_10bit),
+        ("av1_hdr", decoding.av1_hdr),
+    ]);
 
     SyncReturn(serde_json::ser::to_string(&msg).unwrap_or("".to_owned()))
 }

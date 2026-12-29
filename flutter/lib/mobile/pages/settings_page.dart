@@ -1173,16 +1173,39 @@ class _DisplayPage extends StatefulWidget {
 class __DisplayPageState extends State<_DisplayPage> {
   @override
   Widget build(BuildContext context) {
+    String formatCodecLabel(String base,
+        {bool isTenBit = false, bool isHdr = false, bool isHw = false}) {
+      final buf = StringBuffer(base);
+      if (isTenBit) buf.write(' 10-bit');
+      if (isHdr) buf.write(' HDR');
+      buf.write(isHw ? ' (HW)' : ' (SW)');
+      return buf.toString();
+    }
+
     final Map codecsJson = jsonDecode(bind.mainSupportedHwdecodings());
     final h264 = codecsJson['h264'] ?? false;
+    final h264Hw = codecsJson['h264_hw'] ?? false;
     final h265 = codecsJson['h265'] ?? false;
+    final h265Hw = codecsJson['h265_hw'] ?? false;
+    final h265TenBit = codecsJson['h265_10bit'] ?? false;
+    final h265Hdr = codecsJson['h265_hdr'] ?? false;
+    final av1Hw = codecsJson['av1_hw'] ?? false;
+    final av1TenBit = codecsJson['av1_10bit'] ?? false;
+    final av1Hdr = codecsJson['av1_hdr'] ?? false;
     var codecList = [
       _RadioEntry('Auto', 'auto'),
-      _RadioEntry('VP8', 'vp8'),
-      _RadioEntry('VP9', 'vp9'),
-      _RadioEntry('AV1', 'av1'),
-      if (h264) _RadioEntry('H264', 'h264'),
-      if (h265) _RadioEntry('H265', 'h265')
+      _RadioEntry('VP8 (SW)', 'vp8'),
+      _RadioEntry('VP9 (SW)', 'vp9'),
+      _RadioEntry(
+          formatCodecLabel('AV1',
+              isTenBit: av1TenBit, isHdr: av1Hdr, isHw: av1Hw),
+          'av1'),
+      if (h264) _RadioEntry(formatCodecLabel('H264', isHw: h264Hw), 'h264'),
+      if (h265)
+        _RadioEntry(
+            formatCodecLabel('HEVC',
+                isTenBit: h265TenBit, isHdr: h265Hdr, isHw: h265Hw),
+            'h265')
     ];
     RxBool showCustomImageQuality = false.obs;
     return Scaffold(

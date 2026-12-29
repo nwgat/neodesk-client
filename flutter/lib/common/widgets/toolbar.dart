@@ -1037,7 +1037,10 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
   // 444
   final codec_format = ffi.qualityMonitorModel.data.codecFormat;
   if (versionCmp(pi.version, "1.2.4") >= 0 &&
-      (codec_format == "AV1" || codec_format == "VP9")) {
+      (codec_format == "AV1" ||
+          codec_format == "AV1 (SW)" ||
+          codec_format == "VP9" ||
+          codec_format == "VP9 (SW)")) {
     final option = 'i444';
     final value =
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: option);

@@ -55,6 +55,8 @@ pub const STRIDE_ALIGN: usize = 64; // commonly used in libvpx vpx_img_alloc cal
 pub const HW_STRIDE_ALIGN: usize = 0; // recommended by av_frame_get_buffer
 
 pub mod aom;
+mod bit_depth;
+pub use self::bit_depth::{detect_video_bit_depth, detect_video_stream_info, VideoStreamInfo};
 #[cfg(not(any(target_os = "ios")))]
 pub mod camera;
 pub mod record;
@@ -356,6 +358,32 @@ impl ToString for CodecFormat {
             CodecFormat::H265 => "H265".into(),
             CodecFormat::Unknown => "Unknown".into(),
         }
+    }
+}
+
+impl CodecFormat {
+    pub fn display_name(&self, bit_depth: Option<u8>, is_hdr: bool, is_hw: Option<bool>) -> String {
+        let base = match self {
+            CodecFormat::VP8 => "VP8",
+            CodecFormat::VP9 => "VP9",
+            CodecFormat::AV1 => "AV1",
+            CodecFormat::H264 => "H264",
+            CodecFormat::H265 => "HEVC",
+            CodecFormat::Unknown => return "Unknown".into(),
+        };
+        let mut label = String::from(base);
+        if let Some(bd) = bit_depth.filter(|&b| b >= 10) {
+            label.push_str(&format!(" {bd}-bit"));
+        }
+        if is_hdr {
+            label.push_str(" HDR");
+        }
+        match is_hw {
+            Some(true) => label.push_str(" (HW)"),
+            Some(false) => label.push_str(" (SW)"),
+            None => {}
+        }
+        label
     }
 }
 

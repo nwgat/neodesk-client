@@ -13,6 +13,9 @@ pub struct QualityStatus {
     pub delay: Option<i32>,
     pub target_bitrate: Option<i32>,
     pub codec_format: Option<CodecFormat>,
+    pub bit_depth: Option<u8>,
+    pub is_hdr: bool,
+    pub is_hw: Option<bool>,
     pub chroma: Option<String>,
 }
 

@@ -74,4 +74,21 @@ void main() {
     expect(model.data.targetBitrateKbps, 4000);
     expect(model.data.codecFormat, 'AV1');
   });
+
+  test('10-bit, HDR, and HW/SW codec labels pass through to the overlay', () {
+    useLanguage('en');
+    NdFormat.debugFormats = const NdFormats('en_GB');
+    final model = QualityMonitorModel(WeakReference(_ffi));
+    for (final label in [
+      'AV1 10-bit (HW)',
+      'AV1 10-bit HDR (HW)',
+      'HEVC 10-bit (HW)',
+      'HEVC 10-bit HDR (HW)',
+      'H264 (HW)',
+      'VP9 (SW)',
+    ]) {
+      model.updateQualityStatus({'codec_format': label});
+      expect(qualityMonitorRows(model.data)[4], ('Codec', label));
+    }
+  });
 }

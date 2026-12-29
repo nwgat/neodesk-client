@@ -20,7 +20,7 @@ QualityMonitorData _data() => QualityMonitorData()
   ..fps = [60, 60]
   ..delayMs = 135
   ..targetBitrateKbps = 40000
-  ..codecFormat = 'H265'
+  ..codecFormat = 'HEVC 10-bit HDR (HW)'
   ..chroma = '4:4:4';
 
 /// Every language of src/lang.
