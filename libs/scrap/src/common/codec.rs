@@ -46,6 +46,7 @@ lazy_static::lazy_static! {
 }
 
 pub const ENCODE_NEED_SWITCH: &'static str = "ENCODE_NEED_SWITCH";
+pub const ENCODE_NEED_RESET: &'static str = "ENCODE_NEED_RESET";
 
 #[derive(Debug, Clone)]
 pub enum EncoderCfg {

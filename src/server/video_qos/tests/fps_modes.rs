@@ -97,3 +97,17 @@ fn the_rate_gives_way_when_the_encoder_has_only_one_bitrate() {
     seconds(&mut qos, 10, 10);
     assert_eq!(qos.fps(), 30);
 }
+
+#[test]
+fn target_fps_reports_viewer_cap_during_startup() {
+    let mut qos = VideoQoS::default();
+    qos.on_connection_open(1);
+    qos.new_display("display".to_owned());
+    qos.user_custom_fps(1, 60);
+    qos.user_auto_adjust_fps(1, 60);
+    assert_eq!(qos.target_fps(), 60);
+
+    qos.user_custom_fps(1, 30);
+    qos.user_auto_adjust_fps(1, 0);
+    assert_eq!(qos.target_fps(), 30);
+}

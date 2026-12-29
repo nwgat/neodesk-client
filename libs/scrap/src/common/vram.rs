@@ -1,7 +1,10 @@
 use std::{
     collections::{HashMap, HashSet},
     ffi::c_void,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use crate::{
@@ -34,12 +37,15 @@ lazy_static::lazy_static! {
     static ref FALLBACK_GDI_DISPLAYS: Arc<Mutex<HashSet<String>>> = Default::default();
 }
 
+static VRAM_STUCK_RESETS: AtomicUsize = AtomicUsize::new(0);
+
 #[derive(Debug, Clone)]
 pub struct VRamEncoderConfig {
     pub device: AdapterDevice,
     pub width: usize,
     pub height: usize,
     pub quality: f32,
+    pub fps: u32,
     pub feature: FeatureContext,
     pub keyframe_interval: Option<usize>,
 }
@@ -51,6 +57,7 @@ pub struct VRamEncoder {
     bitrate: u32,
     last_frame_len: usize,
     same_bad_len_counter: usize,
+    healthy_frames: usize,
 }
 
 impl EncoderApi for VRamEncoder {
@@ -67,6 +74,11 @@ impl EncoderApi for VRamEncoder {
                     config.quality,
                 );
                 let gop = config.keyframe_interval.unwrap_or(MAX_GOP as _) as i32;
+                let framerate = if config.fps == 0 {
+                    30
+                } else {
+                    config.fps.clamp(1, 120) as i32
+                };
                 let ctx = EncodeContext {
                     f: config.feature.clone(),
                     d: DynamicContext {
@@ -74,7 +86,7 @@ impl EncoderApi for VRamEncoder {
                         width: config.width as _,
                         height: config.height as _,
                         kbitrate: bitrate as _,
-                        framerate: 30,
+                        framerate,
                         gop,
                     },
                 };
@@ -86,6 +98,7 @@ impl EncoderApi for VRamEncoder {
                         bitrate,
                         last_frame_len: 0,
                         same_bad_len_counter: 0,
+                        healthy_frames: 0,
                     }),
                     Err(_) => Err(anyhow!(format!("Failed to create encoder"))),
                 }
@@ -120,13 +133,36 @@ impl EncoderApi for VRamEncoder {
         }
         if frames.len() > 0 {
             // This kind of problem is occurred after a period of time when using AMD encoding,
-            // the encoding length is fixed at about 40, and the picture is still
+            // the encoding length is fixed at about 40, and the picture is still.
+            // Scale the threshold with framerate (~2 seconds) so 60 FPS streams on static
+            // scenes don't falsely disable hardware encoding, and attempt soft resets before
+            // permanently falling back.
             const MIN_BAD_LEN: usize = 100;
-            const MAX_BAD_COUNTER: usize = 30;
+            const MAX_SOFT_RESETS: usize = 2;
+            const HEALTHY_FRAMES_TO_CLEAR: usize = 5;
+            let max_bad_counter = (self.ctx.d.framerate.max(30) as usize) * 2;
             let this_frame_len = frames[0].data.len();
-            if this_frame_len < MIN_BAD_LEN && this_frame_len == self.last_frame_len {
+            if this_frame_len >= MIN_BAD_LEN {
+                self.same_bad_len_counter = 0;
+                self.healthy_frames = self.healthy_frames.saturating_add(1);
+                if self.healthy_frames >= HEALTHY_FRAMES_TO_CLEAR {
+                    VRAM_STUCK_RESETS.store(0, Ordering::Relaxed);
+                }
+            } else if !frames[0].key && this_frame_len == self.last_frame_len {
                 self.same_bad_len_counter += 1;
-                if self.same_bad_len_counter >= MAX_BAD_COUNTER {
+                if self.same_bad_len_counter >= max_bad_counter {
+                    let resets = VRAM_STUCK_RESETS.fetch_add(1, Ordering::Relaxed) + 1;
+                    if resets <= MAX_SOFT_RESETS {
+                        log::warn!(
+                            "{} times encoding len is {}, resetting vram encoder (attempt {}/{})",
+                            self.same_bad_len_counter,
+                            self.last_frame_len,
+                            resets,
+                            MAX_SOFT_RESETS
+                        );
+                        bail!(crate::codec::ENCODE_NEED_RESET);
+                    }
+                    VRAM_STUCK_RESETS.store(0, Ordering::Relaxed);
                     log::info!(
                         "{} times encoding len is {}, switch",
                         self.same_bad_len_counter,
