@@ -377,9 +377,15 @@ impl<T: InvokeUiSession> Remote<T> {
                                 1 => Some(false),
                                 _ => None,
                             };
+                            let target_fps = {
+                                let lc = self.handler.lc.read().unwrap();
+                                let custom_fps = *lc.custom_fps.lock().unwrap();
+                                Some(custom_fps.unwrap_or(30))
+                            };
                             self.handler.update_quality_status(QualityStatus {
                                 speed_bps: Some(speed_bps),
                                 fps,
+                                target_fps,
                                 chroma,
                                 codec_format,
                                 bit_depth: self.video_bit_depth,

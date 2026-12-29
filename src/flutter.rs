@@ -723,6 +723,10 @@ impl InvokeUiSession for FlutterHandler {
                     &status.target_bitrate.map_or(NULL, |it| it.to_string()),
                 ),
                 (
+                    "target_fps",
+                    &status.target_fps.map_or(NULL, |it| it.to_string()),
+                ),
+                (
                     "codec_format",
                     &status.codec_format.map_or(NULL, |it| {
                         it.display_name(status.bit_depth, status.is_hdr, status.is_hw)

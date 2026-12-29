@@ -12,6 +12,8 @@ pub struct QualityStatus {
     pub fps: HashMap<usize, i32>,
     pub delay: Option<i32>,
     pub target_bitrate: Option<i32>,
+    /// Target frames per second configured for the session.
+    pub target_fps: Option<usize>,
     pub codec_format: Option<CodecFormat>,
     pub bit_depth: Option<u8>,
     pub is_hdr: bool,

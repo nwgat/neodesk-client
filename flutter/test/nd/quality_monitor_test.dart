@@ -8,7 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+class _FakeFfiModel implements FfiModel {
+  @override
+  final PeerInfo pi = PeerInfo();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class _FakeFFI implements FFI {
+  final _FakeFfiModel _ffiModel = _FakeFfiModel();
+
+  @override
+  FfiModel get ffiModel => _ffiModel;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -21,6 +34,8 @@ QualityMonitorData _data() => QualityMonitorData()
   ..fps = [30]
   ..delayMs = 35
   ..targetBitrateKbps = 4000
+  ..heights = [1080]
+  ..targetFps = 60
   ..codecFormat = 'VP9'
   ..chroma = '4:2:0';
 
@@ -35,6 +50,7 @@ void main() {
       ('FPS', '30'),
       ('Delay', '35 ms'),
       ('Target bitrate', '4 Mbit/s'),
+      ('Resolution', '1080p60'),
       ('Codec', 'VP9'),
       ('Chroma', '4:2:0'),
     ]);
@@ -55,8 +71,14 @@ void main() {
     NdFormat.debugFormats = const NdFormats('en_GB');
     expect(qualityMonitorRows(_data()..fps = [0, 0])[2].$2, '0 ms');
     expect(qualityMonitorRows(_data()..fps = [0, 30])[1].$2, '0 30');
+    expect(
+        qualityMonitorRows(_data()
+          ..heights = [2160, 1080]
+          ..targetFps = 60)[4].$2,
+        '2160p60 1080p60');
+    expect(qualityMonitorRows(_data()..targetFps = null)[4].$2, '1080p');
     expect(qualityMonitorRows(QualityMonitorData()).map((r) => r.$2),
-        ['-', '-', '-', '-', '-', '-']);
+        ['-', '-', '-', '-', '-', '-', '-']);
   });
 
   test('the model reads the numbers the Rust side sends', () {
@@ -66,12 +88,14 @@ void main() {
       'fps': '',
       'delay': '35',
       'target_bitrate': '4000',
+      'target_fps': '60',
       'codec_format': 'AV1',
       'chroma': '',
     });
     expect(model.data.speedBps, 12500000);
     expect(model.data.delayMs, 35);
     expect(model.data.targetBitrateKbps, 4000);
+    expect(model.data.targetFps, 60);
     expect(model.data.codecFormat, 'AV1');
   });
 
@@ -88,7 +112,7 @@ void main() {
       'VP9 (SW)',
     ]) {
       model.updateQualityStatus({'codec_format': label});
-      expect(qualityMonitorRows(model.data)[4], ('Codec', label));
+      expect(qualityMonitorRows(model.data)[5], ('Codec', label));
     }
   });
 }
