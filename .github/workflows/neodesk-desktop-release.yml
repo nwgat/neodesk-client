@@ -25,6 +25,7 @@
 # NeoDesk Companion, the incoming-only app, is a separate workflow:
 #   neodesk-companion-release.yml (tags companion-v*).
 #
+# Enabled on fork for manual Windows/Linux release-style builds.
 name: NeoDesk desktop release
 
 on:

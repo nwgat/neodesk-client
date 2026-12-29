@@ -11,6 +11,7 @@
 #
 # For packages compiled like a release, with the MSI and the rpms:
 #   neodesk-desktop-release.yml with -f release=false
+# Enabled on fork for manual Windows/Linux test builds.
 name: Test build
 
 run-name: "Test build: ${{ inputs.app }} for ${{ inputs.system }}"
