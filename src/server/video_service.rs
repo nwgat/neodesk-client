@@ -89,6 +89,115 @@ struct Screenshot {
     restore_vram: bool,
 }
 
+#[cfg(windows)]
+struct HighResSleepTimer {
+    handle: windows::Win32::Foundation::HANDLE,
+}
+
+#[cfg(windows)]
+impl HighResSleepTimer {
+    fn new() -> Option<Self> {
+        use windows::{
+            core::PCWSTR,
+            Win32::System::Threading::{
+                CreateWaitableTimerExW, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS,
+            },
+        };
+        // High-resolution waitable timers (Windows 10 1803+) wake within ~0.5 ms
+        // without changing the system-wide timer period via timeBeginPeriod.
+        unsafe {
+            CreateWaitableTimerExW(
+                None,
+                PCWSTR::null(),
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                TIMER_ALL_ACCESS.0,
+            )
+        }
+        .ok()
+        .map(|handle| Self { handle })
+    }
+
+    fn sleep(&self, duration: Duration) -> bool {
+        use windows::Win32::System::Threading::{SetWaitableTimer, WaitForSingleObject, INFINITE};
+        // SetWaitableTimer takes 100-nanosecond intervals; negative values are relative.
+        let ticks_100ns = (duration.as_nanos() / 100).min(i64::MAX as u128) as i64;
+        if ticks_100ns <= 0 {
+            return true;
+        }
+        let due_time = -ticks_100ns;
+        unsafe {
+            if SetWaitableTimer(self.handle, &due_time, 0, None, None, false).is_err() {
+                return false;
+            }
+            WaitForSingleObject(self.handle, INFINITE);
+        }
+        true
+    }
+}
+
+#[cfg(windows)]
+impl Drop for HighResSleepTimer {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.handle);
+        }
+    }
+}
+
+struct FramePacer {
+    next_deadline: Option<Instant>,
+    last_spf: Option<Duration>,
+    #[cfg(windows)]
+    timer: Option<HighResSleepTimer>,
+}
+
+impl FramePacer {
+    fn new() -> Self {
+        Self {
+            next_deadline: None,
+            last_spf: None,
+            #[cfg(windows)]
+            timer: HighResSleepTimer::new(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.next_deadline = None;
+    }
+
+    fn next_sleep(&mut self, loop_start: Instant, now: Instant, spf: Duration) -> Option<Duration> {
+        if self.last_spf != Some(spf) {
+            self.last_spf = Some(spf);
+            self.next_deadline = None;
+        }
+        let deadline = match self.next_deadline {
+            Some(prev) => prev + spf,
+            None => loop_start + spf,
+        };
+        if now >= deadline {
+            // Avoid burst catch-up after a stall or overrun.
+            self.next_deadline = Some(now);
+            None
+        } else {
+            self.next_deadline = Some(deadline);
+            Some(deadline - now)
+        }
+    }
+
+    fn wait_next(&mut self, loop_start: Instant, spf: Duration) {
+        let now = Instant::now();
+        if let Some(sleep_dur) = self.next_sleep(loop_start, now, spf) {
+            #[cfg(windows)]
+            if let Some(timer) = &self.timer {
+                if timer.sleep(sleep_dur) {
+                    return;
+                }
+            }
+            std::thread::sleep(sleep_dur);
+        }
+    }
+}
+
 #[inline]
 pub fn notify_video_frame_fetched(display_idx: usize, conn_id: i32, frame_tm: Option<Instant>) {
     if let Some(notifier) = FRAME_FETCHED_NOTIFIERS.lock().unwrap().get(&display_idx) {
@@ -566,6 +675,7 @@ fn run(vs: VideoService) -> ResultType<()> {
     let mut video_qos = VIDEO_QOS.lock().unwrap();
     let mut spf = video_qos.spf();
     let mut quality = video_qos.ratio();
+    let encoder_fps = video_qos.target_fps().max(30);
     // The person's own "record incoming sessions", or the server's rule that
     // every session is recorded (hbbs_http::recording_rule)
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -583,6 +693,7 @@ fn run(vs: VideoService) -> ResultType<()> {
         &c,
         sp.name(),
         quality,
+        encoder_fps,
         client_record,
         record_incoming,
         last_portable_service_running,
@@ -603,6 +714,7 @@ fn run(vs: VideoService) -> ResultType<()> {
                 &c,
                 sp.name(),
                 quality,
+                encoder_fps,
                 client_record,
                 record_incoming,
                 last_portable_service_running,
@@ -625,7 +737,7 @@ fn run(vs: VideoService) -> ResultType<()> {
         .lock()
         .unwrap()
         .set_support_changing_quality(&sp.name(), encoder.support_changing_quality());
-    log::info!("initial quality: {quality:?}");
+    log::info!("initial quality: {quality:?}, encoder_fps: {encoder_fps}");
 
     if sp.is_option_true(OPTION_REFRESH) {
         sp.set_option_bool(OPTION_REFRESH, false);
@@ -654,6 +766,7 @@ fn run(vs: VideoService) -> ResultType<()> {
     let capture_height = c.height;
     let (mut second_instant, mut send_counter) = (Instant::now(), 0);
     let mut last_sent = None;
+    let mut frame_pacer = FramePacer::new();
 
     while sp.ok() {
         #[cfg(windows)]
@@ -662,6 +775,7 @@ fn run(vs: VideoService) -> ResultType<()> {
             &mut encoder,
             &mut quality,
             &mut spf,
+            encoder_fps,
             client_record,
             &mut send_counter,
             &mut second_instant,
@@ -722,6 +836,7 @@ fn run(vs: VideoService) -> ResultType<()> {
                 || qos.far_behind() && Instant::elapsed(&last_sent) < FAR_BEHIND_INTERVAL;
             drop(qos);
             if wait {
+                frame_pacer.reset();
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             }
@@ -903,9 +1018,7 @@ fn run(vs: VideoService) -> ResultType<()> {
         let elapsed = now.elapsed();
         // may need to enable frame(timeout)
         log::trace!("{:?} {:?}", time::Instant::now(), elapsed);
-        if elapsed < spf {
-            std::thread::sleep(spf - elapsed);
-        }
+        frame_pacer.wait_next(now, spf);
     }
 
     Ok(())
@@ -947,6 +1060,7 @@ fn setup_encoder(
     c: &CapturerInfo,
     name: String,
     quality: f32,
+    encoder_fps: u32,
     client_record: bool,
     record_incoming: bool,
     last_portable_service_running: bool,
@@ -963,6 +1077,7 @@ fn setup_encoder(
         &c,
         name.to_string(),
         quality,
+        encoder_fps,
         client_record || record_incoming,
         last_portable_service_running,
         source,
@@ -979,6 +1094,7 @@ fn get_encoder_config(
     c: &CapturerInfo,
     _name: String,
     quality: f32,
+    _fps: u32,
     record: bool,
     _portable_service: bool,
     _source: VideoSource,
@@ -1002,6 +1118,7 @@ fn get_encoder_config(
                     width: c.width,
                     height: c.height,
                     quality,
+                    fps: _fps,
                     feature,
                     keyframe_interval,
                 });
@@ -1014,6 +1131,7 @@ fn get_encoder_config(
                     width: c.width,
                     height: c.height,
                     quality,
+                    fps: _fps,
                     keyframe_interval,
                 });
             }
@@ -1191,6 +1309,10 @@ fn handle_one_frame(
             send_conn_ids = sp.send_video_frame(msg);
         }
         Err(e) => {
+            if e.to_string() == scrap::codec::ENCODE_NEED_RESET {
+                log::warn!("switch due to encoder need reset");
+                bail!("SWITCH");
+            }
             *encode_fail_counter += 1;
             // Encoding errors are not frequent except on Android
             if !cfg!(target_os = "android") {
@@ -1334,10 +1456,16 @@ pub fn make_display_changed_msg(
     Some(msg_out)
 }
 
+#[inline]
+fn should_switch_encoder_fps(current_fps: u32, target_fps: u32) -> bool {
+    target_fps > current_fps || target_fps.saturating_mul(2) <= current_fps
+}
+
 fn check_qos(
     encoder: &mut Encoder,
     ratio: &mut f32,
     spf: &mut Duration,
+    encoder_fps: u32,
     client_record: bool,
     send_counter: &mut usize,
     second_instant: &mut Instant,
@@ -1345,6 +1473,15 @@ fn check_qos(
 ) -> ResultType<()> {
     let mut video_qos = VIDEO_QOS.lock().unwrap();
     *spf = video_qos.spf();
+    let target_fps = video_qos.target_fps().max(30);
+    if encoder.is_hardware() && should_switch_encoder_fps(encoder_fps, target_fps) {
+        log::info!(
+            "switch due to hardware encoder fps changed, {} -> {}",
+            encoder_fps,
+            target_fps
+        );
+        bail!("SWITCH");
+    }
     if *ratio != video_qos.ratio() {
         let reduced = video_qos.ratio() < *ratio;
         *ratio = video_qos.ratio();
@@ -1473,6 +1610,9 @@ fn handle_screenshot(screenshot: Screenshot, msg: String, w: usize, h: usize, da
 
 #[cfg(test)]
 mod tests {
+    use super::{should_switch_encoder_fps, FramePacer};
+    use std::time::{Duration, Instant};
+
     #[cfg(not(target_os = "android"))]
     #[test]
     fn get_rgba_from_rgb565le() {
@@ -1482,5 +1622,53 @@ mod tests {
             super::get_rgba_from_pixelbuf(&buf).unwrap(),
             [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 132, 130, 132, 255]
         );
+    }
+
+    #[test]
+    fn frame_pacer_compensates_wakeup_overshoot_without_burst() {
+        let mut pacer = FramePacer::new();
+        let t0 = Instant::now();
+        let spf = Duration::from_micros(16_667);
+
+        // Frame 1: work took 4 ms -> sleep 12.667 ms until t0 + 16.667 ms.
+        let s1 = pacer
+            .next_sleep(t0, t0 + Duration::from_millis(4), spf)
+            .unwrap();
+        assert_eq!(s1, Duration::from_micros(12_667));
+
+        // Frame 2: timer overshot by 1 ms (loop started at t0 + 17.667 ms),
+        // work took 4 ms -> deadline stays at t0 + 33.334 ms, so sleep is 1 ms shorter.
+        let loop2 = t0 + Duration::from_micros(17_667);
+        let s2 = pacer
+            .next_sleep(loop2, loop2 + Duration::from_millis(4), spf)
+            .unwrap();
+        assert_eq!(s2, Duration::from_micros(11_667));
+
+        // Frame 3: overrun by 50 ms -> returns None and clamps deadline so frame 4 doesn't burst.
+        let loop3 = t0 + Duration::from_micros(33_334);
+        let after_stall = loop3 + Duration::from_millis(50);
+        assert_eq!(pacer.next_sleep(loop3, after_stall, spf), None);
+        let s4 = pacer
+            .next_sleep(after_stall, after_stall + Duration::from_millis(4), spf)
+            .unwrap();
+        assert_eq!(s4, Duration::from_micros(12_667));
+
+        // Changing SPF resets phase immediately.
+        let spf_30 = Duration::from_micros(33_333);
+        let loop5 = after_stall + Duration::from_millis(20);
+        let s5 = pacer
+            .next_sleep(loop5, loop5 + Duration::from_millis(3), spf_30)
+            .unwrap();
+        assert_eq!(s5, Duration::from_micros(30_333));
+    }
+
+    #[test]
+    fn encoder_fps_switch_rules() {
+        assert!(should_switch_encoder_fps(30, 60));
+        assert!(should_switch_encoder_fps(60, 120));
+        assert!(should_switch_encoder_fps(60, 30));
+        assert!(!should_switch_encoder_fps(60, 60));
+        assert!(!should_switch_encoder_fps(60, 45));
+        assert!(!should_switch_encoder_fps(30, 30));
     }
 }

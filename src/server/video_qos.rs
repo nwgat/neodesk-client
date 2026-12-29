@@ -397,6 +397,11 @@ impl VideoQoS {
         }
     }
 
+    // Get target FPS cap requested by viewers, even during startup ramp-up.
+    pub fn target_fps(&self) -> u32 {
+        self.highest_fps()
+    }
+
     // Store bitrate for later use
     pub fn store_bitrate(&mut self, bitrate: u32) {
         self.bitrate_store = bitrate;
