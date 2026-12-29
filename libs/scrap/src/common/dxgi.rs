@@ -147,12 +147,17 @@ impl Display {
                 Vec::new()
             }
         };
+        let raw_dxgi_count = displays_dxgi.len();
         // Win+P "Show only on 1/2" still enumerates detached DXGI outputs.
         displays_dxgi.retain(|d| d.is_online() && d.width() > 0 && d.height() > 0);
 
         // Return gdi displays if dxgi is not supported
         if displays_dxgi.is_empty() {
-            println!("Display got from gdi");
+            hbb_common::log::warn!(
+                "Display got from gdi (dxgi_raw={}, gdi={})",
+                raw_dxgi_count,
+                displays_gdi.len()
+            );
             return Ok(displays_gdi);
         }
 

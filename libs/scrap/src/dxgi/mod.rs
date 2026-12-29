@@ -74,14 +74,15 @@ impl Capturer {
         let mut gdi_capturer = None;
 
         let mut res = if display.gdi {
+            hbb_common::log::warn!("DXGI skipped: display was enumerated via GDI fallback");
             wrap_hresult(1)
         } else {
-            let res = wrap_hresult(unsafe {
+            let mut create_hr = unsafe {
                 D3D11CreateDevice(
                     display.adapter.0 as *mut _,
                     D3D_DRIVER_TYPE_UNKNOWN,
                     ptr::null_mut(), // No software rasterizer.
-                    0,               // No device flags.
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                     ptr::null_mut(), // Feature levels.
                     0,               // Feature levels' length.
                     D3D11_SDK_VERSION,
@@ -89,10 +90,38 @@ impl Capturer {
                     ptr::null_mut(),
                     &mut context,
                 )
-            });
+            };
+            if create_hr != S_OK {
+                hbb_common::log::warn!(
+                    "D3D11CreateDevice(BGRA_SUPPORT) failed: 0x{:08x}, retrying with flags=0",
+                    create_hr as u32
+                );
+                device = ptr::null_mut();
+                context = ptr::null_mut();
+                create_hr = unsafe {
+                    D3D11CreateDevice(
+                        display.adapter.0 as *mut _,
+                        D3D_DRIVER_TYPE_UNKNOWN,
+                        ptr::null_mut(),
+                        0,
+                        ptr::null_mut(),
+                        0,
+                        D3D11_SDK_VERSION,
+                        &mut device,
+                        ptr::null_mut(),
+                        &mut context,
+                    )
+                };
+            }
+            let res = wrap_hresult(create_hr);
             if res.is_ok() {
-                wrap_hresult(unsafe { (*display.adapter.0).GetDesc1(&mut adapter_desc1) })
+                let desc_hr = unsafe { (*display.adapter.0).GetDesc1(&mut adapter_desc1) };
+                if desc_hr != S_OK {
+                    hbb_common::log::warn!("IDXGIAdapter1::GetDesc1 failed: 0x{:08x}", desc_hr as u32);
+                }
+                wrap_hresult(desc_hr)
             } else {
+                hbb_common::log::warn!("D3D11CreateDevice failed: 0x{:08x}", create_hr as u32);
                 res
             }
         };
@@ -101,7 +130,7 @@ impl Capturer {
 
         if res.is_err() {
             gdi_capturer = display.create_gdi();
-            println!("Fallback to GDI");
+            hbb_common::log::warn!("DXGI init failed, fallback to GDI (available={})", gdi_capturer.is_some());
             if gdi_capturer.is_some() {
                 res = Ok(());
             }
@@ -110,13 +139,24 @@ impl Capturer {
                 let hres = (*display.inner.0).DuplicateOutput(device.0 as *mut _, &mut duplication);
                 if hres != S_OK {
                     gdi_capturer = display.create_gdi();
-                    println!("Fallback to GDI");
+                    hbb_common::log::warn!(
+                        "DXGI DuplicateOutput failed: 0x{:08x} (vendor=0x{:04x}, device=0x{:04x}), fallback to GDI (available={})",
+                        hres as u32,
+                        adapter_desc1.VendorId,
+                        adapter_desc1.DeviceId,
+                        gdi_capturer.is_some()
+                    );
                     if gdi_capturer.is_some() {
                         S_OK
                     } else {
                         hres
                     }
                 } else {
+                    hbb_common::log::info!(
+                        "DXGI capture initialized (vendor=0x{:04x}, device=0x{:04x})",
+                        adapter_desc1.VendorId,
+                        adapter_desc1.DeviceId
+                    );
                     hres
                 }
 
@@ -786,11 +826,11 @@ impl Displays {
 impl Iterator for Displays {
     type Item = Display;
     fn next(&mut self) -> Option<Display> {
-        if let Some(res) = self.read_and_invalidate() {
-            res
-        } else {
-            // We need to replace the adapter.
-
+        loop {
+            if let Some(res) = self.read_and_invalidate() {
+                return res;
+            }
+            // Advance past adapters with no attached outputs (common on AMD iGPU+dGPU systems).
             self.ndisplay = 0;
             self.nadapter += 1;
 
@@ -800,11 +840,8 @@ impl Iterator for Displays {
                 ComPtr(adapter)
             };
 
-            if let Some(res) = self.read_and_invalidate() {
-                res
-            } else {
-                // All subsequent adapters will also be empty.
-                None
+            if self.adapter.is_null() {
+                return None;
             }
         }
     }
