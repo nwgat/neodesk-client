@@ -180,6 +180,7 @@ const kSettingsIndex = <SettingsIndexEntry>[
   SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Adaptive bitrate', 'nd-desc:Adaptive bitrate', 'switch', true, '', [], ''),
   SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Capture screen using DirectX', 'nd-desc:Capture screen using DirectX', 'switch', true, '', [], 'Windows'),
   SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Enable hardware codec', 'nd-desc:Enable hardware codec', 'switch', true, '', [], ''),
+  SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Auto-select best codec for hardware', 'nd-desc:Auto-select best codec for hardware', 'switch', true, '', [], ''),
   SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Audio Input Device', 'nd-desc:Audio Input Device', 'select', false, 'System default', ['System default', 'the microphones found'], ''),
   SettingsIndexEntry('advanced', 'nd-sec-this-computer-during-sessions', 'Clear Wayland screen selection', 'nd-desc:nd-set-row-choose-the-shared-screen-again', 'button', false, 'Reset', [], 'Linux with Wayland'),
   SettingsIndexEntry('advanced', 'nd-sec-network', 'Enable UDP hole punching', 'nd-desc:Enable UDP hole punching', 'switch', true, '', [], ''),
