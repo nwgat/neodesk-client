@@ -88,6 +88,9 @@ pub struct Remote<T: InvokeUiSession> {
     client_conn_id: i32, // used for file clipboard
     data_count: Arc<AtomicUsize>,
     video_format: CodecFormat,
+    video_bit_depth: Option<u8>,
+    video_is_hdr: bool,
+    video_is_hw: Arc<std::sync::atomic::AtomicU8>,
     elevation_requested: bool,
     peer_info: ParsedPeerInfo,
     video_threads: HashMap<usize, VideoThread>,
@@ -137,6 +140,9 @@ impl<T: InvokeUiSession> Remote<T> {
             client_conn_id: 0,
             data_count: Arc::new(AtomicUsize::new(0)),
             video_format: CodecFormat::Unknown,
+            video_bit_depth: None,
+            video_is_hdr: false,
+            video_is_hw: Default::default(),
             stop_voice_call_sender: None,
             voice_call_request_timestamp: None,
             elevation_requested: false,
@@ -363,11 +369,22 @@ impl<T: InvokeUiSession> Remote<T> {
                             } else {
                                 Some(self.video_format.clone())
                             };
+                            let is_hw = match self
+                                .video_is_hw
+                                .load(std::sync::atomic::Ordering::Relaxed)
+                            {
+                                2 => Some(true),
+                                1 => Some(false),
+                                _ => None,
+                            };
                             self.handler.update_quality_status(QualityStatus {
                                 speed_bps: Some(speed_bps),
                                 fps,
                                 chroma,
                                 codec_format,
+                                bit_depth: self.video_bit_depth,
+                                is_hdr: self.video_is_hdr,
+                                is_hw,
                                 ..Default::default()
                             });
                         }
@@ -1484,7 +1501,25 @@ impl<T: InvokeUiSession> Remote<T> {
                         self.send_toggle_privacy_mode_msg(peer).await;
                         self.send_fps_mode_msg(peer).await;
                     }
-                    self.video_format = CodecFormat::from(&vf);
+                    let format = CodecFormat::from(&vf);
+                    let format_changed = format != self.video_format;
+                    if format_changed {
+                        self.video_format = format;
+                        self.video_bit_depth = None;
+                        self.video_is_hdr = false;
+                        self.video_is_hw
+                            .store(0, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    if matches!(format, CodecFormat::AV1 | CodecFormat::H265)
+                        && (format_changed
+                            || self.video_bit_depth.is_none()
+                            || Self::contains_key_frame(&vf))
+                    {
+                        if let Some(info) = scrap::detect_video_stream_info(&vf) {
+                            self.video_bit_depth = info.bit_depth;
+                            self.video_is_hdr = info.is_hdr;
+                        }
+                    }
 
                     let display = vf.display as usize;
                     if !self.video_threads.contains_key(&display) {
@@ -2678,6 +2713,7 @@ impl<T: InvokeUiSession> Remote<T> {
             video_queue,
             decode_fps,
             self.chroma.clone(),
+            self.video_is_hw.clone(),
             discard_queue,
             move |display: usize,
                   data: &mut scrap::ImageRgb,

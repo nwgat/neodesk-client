@@ -1274,24 +1274,68 @@ pub fn has_vram() -> bool {
 }
 
 #[cfg(feature = "flutter")]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SupportedHwDecodings {
+    pub h264: bool,
+    pub h264_hw: bool,
+    pub h265: bool,
+    pub h265_hw: bool,
+    pub h265_10bit: bool,
+    pub h265_hdr: bool,
+    pub av1_hw: bool,
+    pub av1_10bit: bool,
+    pub av1_hdr: bool,
+}
+
+#[cfg(feature = "flutter")]
 #[inline]
-pub fn supported_hwdecodings() -> (bool, bool) {
+pub fn supported_hwdecodings() -> SupportedHwDecodings {
     let decoding =
         scrap::codec::Decoder::supported_decodings(None, use_texture_render(), None, &vec![]);
     #[allow(unused_mut)]
-    let (mut h264, mut h265) = (decoding.ability_h264 > 0, decoding.ability_h265 > 0);
+    let mut result = SupportedHwDecodings {
+        h264: decoding.ability_h264 > 0,
+        h265: decoding.ability_h265 > 0,
+        h265_10bit: (decoding.ability_h265 & scrap::codec::DECODING_ABILITY_10BIT) != 0,
+        av1_10bit: (decoding.ability_av1 & scrap::codec::DECODING_ABILITY_10BIT) != 0,
+        ..Default::default()
+    };
+    #[cfg(feature = "hwcodec")]
+    {
+        result.h264_hw |= scrap::hwcodec::HwRamDecoder::is_hw_available(scrap::CodecFormat::H264);
+        result.h265_hw |= scrap::hwcodec::HwRamDecoder::is_hw_available(scrap::CodecFormat::H265);
+    }
+    #[cfg(feature = "mediacodec")]
+    if scrap::codec::enable_hwcodec_option() {
+        result.h264_hw |= result.h264;
+        result.h265_hw |= result.h265;
+    }
     #[cfg(feature = "vram")]
     {
         // supported_decodings check runtime luid
         let vram = scrap::vram::VRamDecoder::possible_available_without_check();
         if vram.0 {
-            h264 = true;
+            result.h264 = true;
+            result.h264_hw = true;
         }
         if vram.1 {
-            h265 = true;
+            result.h265 = true;
+            result.h265_hw = true;
+        }
+        if vram.2 {
+            result.av1_hw = true;
+        }
+        let vram_10bit = scrap::vram::VRamDecoder::possible_available_10bit_without_check();
+        if vram_10bit.0 {
+            result.h265_10bit = true;
+            result.h265_hw = true;
+        }
+        if vram_10bit.1 {
+            result.av1_10bit = true;
+            result.av1_hw = true;
         }
     }
-    (h264, h265)
+    result
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -3304,6 +3304,7 @@ pub fn start_video_thread<F, T>(
     video_queue: Arc<RwLock<ArrayQueue<VideoFrame>>>,
     fps: Arc<RwLock<Option<usize>>>,
     chroma: Arc<RwLock<Option<Chroma>>>,
+    is_hw: Arc<std::sync::atomic::AtomicU8>,
     discard_queue: Arc<RwLock<bool>>,
     video_callback: F,
 ) where
@@ -3365,6 +3366,14 @@ pub fn start_video_thread<F, T>(
                             let format_changed = handler.decoder.format() != format;
                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                 Ok(true) => {
+                                    is_hw.store(
+                                        if handler.decoder.is_hardware() {
+                                            2
+                                        } else {
+                                            1
+                                        },
+                                        std::sync::atomic::Ordering::Relaxed,
+                                    );
                                     video_callback(
                                         display,
                                         &mut handler.rgb,

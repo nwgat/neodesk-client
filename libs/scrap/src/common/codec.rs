@@ -690,6 +690,24 @@ impl Decoder {
         self.valid
     }
 
+    pub fn is_hardware(&self) -> bool {
+        #[cfg(feature = "vram")]
+        if self.av1_vram.is_some() || self.h264_vram.is_some() || self.h265_vram.is_some() {
+            return true;
+        }
+        #[cfg(feature = "mediacodec")]
+        if self.h264_media_codec.is_some() || self.h265_media_codec.is_some() {
+            return true;
+        }
+        #[cfg(feature = "hwcodec")]
+        if self.h264_ram.as_ref().is_some_and(|d| d.is_hardware())
+            || self.h265_ram.as_ref().is_some_and(|d| d.is_hardware())
+        {
+            return true;
+        }
+        false
+    }
+
     // rgb [in/out] fmt and stride must be set in ImageRgb
     pub fn handle_video_frame(
         &mut self,

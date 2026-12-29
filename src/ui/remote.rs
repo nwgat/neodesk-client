@@ -181,9 +181,10 @@ impl InvokeUiSession for SciterHandler {
                     .map_or(Value::null(), |(_, v)| (*v).into()),
                 status.delay.map_or(Value::null(), |it| it.into()),
                 status.target_bitrate.map_or(Value::null(), |it| it.into()),
-                status
-                    .codec_format
-                    .map_or(Value::null(), |it| it.to_string().into()),
+                status.codec_format.map_or(Value::null(), |it| {
+                    it.display_name(status.bit_depth, status.is_hdr, status.is_hw)
+                        .into()
+                }),
                 status.chroma.map_or(Value::null(), |it| it.into())
             ),
         );

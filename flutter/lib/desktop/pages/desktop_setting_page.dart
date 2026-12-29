@@ -1860,26 +1860,46 @@ class _DisplayState extends State<DesktopDisplaySettings> {
       setState(() {});
     }
 
+    String formatCodecLabel(String base,
+        {bool isTenBit = false, bool isHdr = false, bool isHw = false}) {
+      final buf = StringBuffer(base);
+      if (isTenBit) buf.write(' 10-bit');
+      if (isHdr) buf.write(' HDR');
+      buf.write(isHw ? ' (HW)' : ' (SW)');
+      return buf.toString();
+    }
+
     final groupValue =
         bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
     var hwRadios = [];
+    var av1Hw = false;
+    var av1TenBit = false;
+    var av1Hdr = false;
     final isOptFixed = isOptionFixed(kOptionCodecPreference);
     try {
       final Map codecsJson = jsonDecode(bind.mainSupportedHwdecodings());
       final h264 = codecsJson['h264'] ?? false;
+      final h264Hw = codecsJson['h264_hw'] ?? false;
       final h265 = codecsJson['h265'] ?? false;
+      final h265Hw = codecsJson['h265_hw'] ?? false;
+      final h265TenBit = codecsJson['h265_10bit'] ?? false;
+      final h265Hdr = codecsJson['h265_hdr'] ?? false;
+      av1Hw = codecsJson['av1_hw'] ?? false;
+      av1TenBit = codecsJson['av1_10bit'] ?? false;
+      av1Hdr = codecsJson['av1_hdr'] ?? false;
       if (h264) {
         hwRadios.add(_Radio(context,
             value: 'h264',
             groupValue: groupValue,
-            label: 'H264',
+            label: formatCodecLabel('H264', isHw: h264Hw),
             onChanged: isOptFixed ? null : onChanged));
       }
       if (h265) {
         hwRadios.add(_Radio(context,
             value: 'h265',
             groupValue: groupValue,
-            label: 'H265',
+            label: formatCodecLabel('HEVC',
+                isTenBit: h265TenBit, isHdr: h265Hdr, isHw: h265Hw),
             onChanged: isOptFixed ? null : onChanged));
       }
     } catch (e) {
@@ -1894,17 +1914,18 @@ class _DisplayState extends State<DesktopDisplaySettings> {
       _Radio(context,
           value: 'vp8',
           groupValue: groupValue,
-          label: 'VP8',
+          label: 'VP8 (SW)',
           onChanged: isOptFixed ? null : onChanged),
       _Radio(context,
           value: 'vp9',
           groupValue: groupValue,
-          label: 'VP9',
+          label: 'VP9 (SW)',
           onChanged: isOptFixed ? null : onChanged),
       _Radio(context,
           value: 'av1',
           groupValue: groupValue,
-          label: 'AV1',
+          label: formatCodecLabel('AV1',
+              isTenBit: av1TenBit, isHdr: av1Hdr, isHw: av1Hw),
           onChanged: isOptFixed ? null : onChanged),
       ...hwRadios,
     ]);

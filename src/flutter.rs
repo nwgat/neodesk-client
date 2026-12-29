@@ -724,7 +724,9 @@ impl InvokeUiSession for FlutterHandler {
                 ),
                 (
                     "codec_format",
-                    &status.codec_format.map_or(NULL, |it| it.to_string()),
+                    &status.codec_format.map_or(NULL, |it| {
+                        it.display_name(status.bit_depth, status.is_hdr, status.is_hw)
+                    }),
                 ),
                 ("chroma", &status.chroma.map_or(NULL, |it| it.to_string())),
             ],

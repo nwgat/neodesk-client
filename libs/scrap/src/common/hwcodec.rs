@@ -379,6 +379,15 @@ impl HwRamDecoder {
             }
         }
     }
+    pub fn is_hw_available(format: CodecFormat) -> bool {
+        Self::try_get(format)
+            .is_some_and(|info| info.hwdevice != AVHWDeviceType::AV_HWDEVICE_TYPE_NONE)
+    }
+
+    pub fn is_hardware(&self) -> bool {
+        self.info.hwdevice != AVHWDeviceType::AV_HWDEVICE_TYPE_NONE
+    }
+
     pub fn decode<'a>(&'a mut self, data: &[u8]) -> ResultType<Vec<HwRamDecoderImage<'a>>> {
         match self.decoder.decode(data) {
             Ok(v) => Ok(v.iter().map(|f| HwRamDecoderImage { frame: f }).collect()),

@@ -410,14 +410,28 @@ impl VRamDecoder {
             .collect()
     }
 
-    pub fn possible_available_without_check() -> (bool, bool) {
+    pub fn possible_available_without_check() -> (bool, bool, bool) {
         if !enable_vram_option(false) {
-            return (false, false);
+            return (false, false, false);
         }
         let v = crate::hwcodec::HwCodecConfig::get().vram_decode;
         (
             v.iter().any(|d| d.data_format == DataFormat::H264),
             v.iter().any(|d| d.data_format == DataFormat::H265),
+            v.iter().any(|d| d.data_format == DataFormat::AV1),
+        )
+    }
+
+    pub fn possible_available_10bit_without_check() -> (bool, bool) {
+        if !enable_vram_option(false) {
+            return (false, false);
+        }
+        let v = crate::hwcodec::HwCodecConfig::get().vram_decode;
+        (
+            v.iter()
+                .any(|d| d.data_format == DataFormat::H265 && d.bit_depth == 10),
+            v.iter()
+                .any(|d| d.data_format == DataFormat::AV1 && d.bit_depth == 10),
         )
     }
 
