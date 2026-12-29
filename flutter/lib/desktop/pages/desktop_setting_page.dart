@@ -580,6 +580,13 @@ class _GeneralState extends State<_General> {
             _OptionCheckBox(context, 'Capture screen using DirectX',
                 kOptionDirectxCapture),
           hwcodec(),
+          if (bind.mainHasHwcodec() || bind.mainHasVram())
+            _OptionCheckBox(
+              context,
+              'Auto-select best codec for hardware',
+              kOptionEnableAutoHwCodec,
+              enabled: mainGetBoolOptionSync(kOptionEnableHwcodec),
+            ),
           audio(context),
           const WaylandCard(),
         ]));
@@ -692,6 +699,7 @@ class _GeneralState extends State<_General> {
           if (v) {
             bind.mainCheckHwcodec();
           }
+          if (mounted) setState(() {});
         },
       ),
     );

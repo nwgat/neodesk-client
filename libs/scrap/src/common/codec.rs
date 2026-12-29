@@ -18,17 +18,10 @@ use crate::{
     CodecFormat, EncodeInput, EncodeYuvFormat, ImageRgb, ImageTexture,
 };
 
-#[cfg(any(
-    feature = "hwcodec",
-    feature = "mediacodec",
-    feature = "vram",
-    target_os = "windows"
-))]
-use hbb_common::config::option2bool;
 use hbb_common::{
     anyhow::anyhow,
     bail,
-    config::{Config, PeerConfig},
+    config::{option2bool, Config, PeerConfig},
     lazy_static, log,
     message_proto::{
         supported_decoding::PreferCodec, video_frame, Chroma, CodecAbility, EncodedVideoFrames,
@@ -288,27 +281,28 @@ impl Encoder {
             .unwrap_or((PreferCodec::Auto.into(), 0));
         let preference = most_frequent.enum_value_or(PreferCodec::Auto);
 
-        // auto: h265 > h264 > av1/vp9/vp8
         let av1_test = Config::get_option(hbb_common::config::keys::OPTION_AV1_TEST) != "N";
-        let mut auto_codec = if av1_useable && (av1_test || av1_hw_encoding) {
-            CodecFormat::AV1
+        let prefer_best_hw = enable_auto_hw_codec_option();
+        let low_memory = if !vp8_useable
+            || (prefer_best_hw && ((av1_useable && av1_hw_encoding) || h265_useable || h264_useable))
+            || (!prefer_best_hw && (h265_useable || h264_useable))
+        {
+            false
         } else {
-            CodecFormat::VP9
-        };
-        if h264_useable {
-            auto_codec = CodecFormat::H264;
-        }
-        if h265_useable {
-            auto_codec = CodecFormat::H265;
-        }
-        if auto_codec == CodecFormat::VP9 || auto_codec == CodecFormat::AV1 {
             let mut system = System::new();
             system.refresh_memory();
-            if vp8_useable && system.total_memory() <= 4 * 1024 * 1024 * 1024 {
-                // 4 Gb
-                auto_codec = CodecFormat::VP8
-            }
-        }
+            system.total_memory() <= 4 * 1024 * 1024 * 1024
+        };
+        let auto_codec = select_auto_codec(
+            prefer_best_hw,
+            vp8_useable,
+            av1_useable,
+            av1_hw_encoding,
+            av1_test,
+            h264_useable,
+            h265_useable,
+            low_memory,
+        );
 
         *format = match preference {
             PreferCodec::VP8 => CodecFormat::VP8,
@@ -332,12 +326,13 @@ impl Encoder {
         };
         if decodings.len() > 0 {
             log::info!(
-                "usable: vp8={vp8_useable}, av1={av1_useable}, h264={h264_useable}, h265={h265_useable}",
+                "usable: vp8={vp8_useable}, av1={av1_useable}, av1_hw={av1_hw_encoding}, h264={h264_useable}, h265={h265_useable}",
             );
             log::info!(
-                "connection count: {}, used preference: {:?}, encoder: {:?}",
+                "connection count: {}, used preference: {:?}, auto_hw_codec: {}, encoder: {:?}",
                 decodings.len(),
                 preference,
+                prefer_best_hw,
                 *format
             )
         }
@@ -917,6 +912,69 @@ impl Decoder {
     }
 }
 
+pub const OPTION_ENABLE_AUTO_HW_CODEC: &str = "enable-auto-hw-codec";
+
+pub fn enable_auto_hw_codec_option() -> bool {
+    option2bool(
+        OPTION_ENABLE_AUTO_HW_CODEC,
+        &Config::get_option(OPTION_ENABLE_AUTO_HW_CODEC),
+    )
+}
+
+fn select_auto_codec(
+    prefer_best_hw: bool,
+    vp8_useable: bool,
+    av1_useable: bool,
+    av1_hw_encoding: bool,
+    av1_test: bool,
+    h264_useable: bool,
+    h265_useable: bool,
+    low_memory: bool,
+) -> CodecFormat {
+    if prefer_best_hw {
+        if av1_useable && av1_hw_encoding {
+            return CodecFormat::AV1;
+        }
+        if h265_useable {
+            return CodecFormat::H265;
+        }
+        if h264_useable {
+            return CodecFormat::H264;
+        }
+        if av1_useable && av1_test {
+            return if low_memory && vp8_useable {
+                CodecFormat::VP8
+            } else {
+                CodecFormat::AV1
+            };
+        }
+        return if low_memory && vp8_useable {
+            CodecFormat::VP8
+        } else {
+            CodecFormat::VP9
+        };
+    }
+
+    // Legacy auto order: h265 > h264 > av1/vp9/vp8
+    let mut auto_codec = if av1_useable && (av1_test || av1_hw_encoding) {
+        CodecFormat::AV1
+    } else {
+        CodecFormat::VP9
+    };
+    if h264_useable {
+        auto_codec = CodecFormat::H264;
+    }
+    if h265_useable {
+        auto_codec = CodecFormat::H265;
+    }
+    if auto_codec == CodecFormat::VP9 || auto_codec == CodecFormat::AV1 {
+        if vp8_useable && low_memory {
+            auto_codec = CodecFormat::VP8;
+        }
+    }
+    auto_codec
+}
+
 #[cfg(any(feature = "hwcodec", feature = "mediacodec"))]
 pub fn enable_hwcodec_option() -> bool {
     use hbb_common::config::keys::OPTION_ENABLE_HWCODEC;
@@ -1235,4 +1293,77 @@ pub fn test_av1() {
             );
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn select_auto_codec_prefers_best_hardware_order() {
+        // HW AV1 beats HW H.265 and HW H.264, even on low-memory systems.
+        assert_eq!(
+            select_auto_codec(true, true, true, true, false, true, true, true),
+            CodecFormat::AV1
+        );
+        // Without HW AV1, HW H.265 beats HW H.264 and SW AV1.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, true, true, true, false),
+            CodecFormat::H265
+        );
+        // Without HW AV1 or HW H.265, HW H.264 beats SW AV1.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, true, true, false, false),
+            CodecFormat::H264
+        );
+        // Without HW codecs, SW AV1 is used when the CPU test passes.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, true, false, false, false),
+            CodecFormat::AV1
+        );
+        // Without HW codecs and when the AV1 CPU test fails, fall back to VP9.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, false, false, false, false),
+            CodecFormat::VP9
+        );
+        // Low-memory systems without HW codecs fall back to VP8 when usable.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, true, false, false, true),
+            CodecFormat::VP8
+        );
+        // If VP8 is unusable on low-memory systems, fall back to SW AV1 / VP9.
+        assert_eq!(
+            select_auto_codec(true, false, true, false, true, false, false, true),
+            CodecFormat::AV1
+        );
+        assert_eq!(
+            select_auto_codec(true, false, false, false, false, false, false, true),
+            CodecFormat::VP9
+        );
+    }
+
+    #[test]
+    fn select_auto_codec_preserves_legacy_order_when_disabled() {
+        // Legacy order prefers H.265 > H.264 > AV1 > VP9 > VP8 even with HW AV1.
+        assert_eq!(
+            select_auto_codec(false, true, true, true, true, true, true, false),
+            CodecFormat::H265
+        );
+        assert_eq!(
+            select_auto_codec(false, true, true, true, true, true, false, false),
+            CodecFormat::H264
+        );
+        assert_eq!(
+            select_auto_codec(false, true, true, true, false, false, false, false),
+            CodecFormat::AV1
+        );
+        assert_eq!(
+            select_auto_codec(false, true, false, false, false, false, false, true),
+            CodecFormat::VP8
+        );
+        assert_eq!(
+            select_auto_codec(false, true, true, false, false, false, false, false),
+            CodecFormat::VP9
+        );
+    }
 }

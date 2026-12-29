@@ -1714,7 +1714,11 @@ async fn handle(data: Data, stream: &mut Connection, peer: &Peer) {
                 let set_key = crate::server_rights::take_set_key(&mut value);
                 keep_service_owned(&mut value, &Config::get_options());
                 let allowed = peer.may_override_response() && crate::server_rights::allow_set(&mut value, set_key);
+                let auto_hw_codec_was_on = scrap::codec::enable_auto_hw_codec_option();
                 Config::set_options_from_other_process(value);
+                if auto_hw_codec_was_on != scrap::codec::enable_auto_hw_codec_option() {
+                    scrap::codec::Encoder::update(scrap::codec::EncodingUpdate::Check);
+                }
                 if allowed {
                     crate::server_rights::note_allowed();
                 }
