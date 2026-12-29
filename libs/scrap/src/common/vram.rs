@@ -181,6 +181,7 @@ impl EncoderApi for VRamEncoder {
             match self.format {
                 DataFormat::H264 => vf.set_h264s(frames),
                 DataFormat::H265 => vf.set_h265s(frames),
+                DataFormat::AV1 => vf.set_av1s(frames),
                 _ => bail!("{:?} not supported", self.format),
             }
             Ok(vf)
@@ -249,7 +250,17 @@ impl VRamEncoder {
             .filter(|e| e.luid == device.luid)
             .collect();
         if v.len() > 0 {
-            // prefer ffmpeg
+            // Prefer 10-bit when available (FFMPEG first, then native driver e.g. AMF).
+            if let Some(ctx) = v
+                .iter()
+                .find(|c| c.bit_depth == 10 && c.driver == Driver::FFMPEG)
+            {
+                return Some(ctx.clone());
+            }
+            if let Some(ctx) = v.iter().find(|c| c.bit_depth == 10) {
+                return Some(ctx.clone());
+            }
+            // Fall back to 8-bit, preferring ffmpeg.
             if let Some(ctx) = v.iter().find(|c| c.driver == Driver::FFMPEG) {
                 return Some(ctx.clone());
             }
@@ -273,6 +284,7 @@ impl VRamEncoder {
         let data_format = match format {
             CodecFormat::H264 => DataFormat::H264,
             CodecFormat::H265 => DataFormat::H265,
+            CodecFormat::AV1 => DataFormat::AV1,
             _ => return vec![],
         };
         let v: Vec<_> = crate::hwcodec::HwCodecConfig::get()
@@ -354,7 +366,17 @@ impl VRamDecoder {
     pub fn try_get(format: CodecFormat, luid: Option<i64>) -> Option<DecodeContext> {
         let v: Vec<_> = Self::available(format, luid);
         if v.len() > 0 {
-            // prefer ffmpeg
+            // Prefer 10-bit when available (FFMPEG first, then native driver e.g. AMF).
+            if let Some(ctx) = v
+                .iter()
+                .find(|c| c.bit_depth == 10 && c.driver == Driver::FFMPEG)
+            {
+                return Some(ctx.clone());
+            }
+            if let Some(ctx) = v.iter().find(|c| c.bit_depth == 10) {
+                return Some(ctx.clone());
+            }
+            // Fall back to 8-bit, preferring ffmpeg.
             if let Some(ctx) = v.iter().find(|c| c.driver == Driver::FFMPEG) {
                 return Some(ctx.clone());
             }
@@ -369,6 +391,7 @@ impl VRamDecoder {
         let data_format = match format {
             CodecFormat::H264 => DataFormat::H264,
             CodecFormat::H265 => DataFormat::H265,
+            CodecFormat::AV1 => DataFormat::AV1,
             _ => return vec![],
         };
         crate::hwcodec::HwCodecConfig::get()
