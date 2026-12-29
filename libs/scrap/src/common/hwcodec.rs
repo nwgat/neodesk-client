@@ -486,6 +486,9 @@ impl HwRamDecoderImage<'_> {
                     height,
                 ));
             }
+            AVPixelFormat::AV_PIX_FMT_P010LE => {
+                bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt());
+            }
         }
         Ok(())
     }
