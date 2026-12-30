@@ -1,3 +1,5 @@
+use std::convert::TryFrom;
+
 use hbb_common::message_proto::{video_frame, VideoFrame};
 
 /// Stream metadata parsed from an HEVC SPS NAL unit or AV1 sequence header OBU.

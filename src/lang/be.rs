@@ -1112,6 +1112,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Зніжае якасць відарыса, калі сетка павольная."),
         ("nd-desc:Capture screen using DirectX", "Хутчэйшы захоп экрана на большасці камп’ютараў з Windows."),
         ("nd-desc:Enable hardware codec", "Выключыце, калі відарыс рассыпаецца."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "Мікрафон для сеансаў і галасавых выклікаў."),
         ("nd-desc:Enable RDP session sharing", "Дазволіць таксама падключэнні да сеансаў Windows Remote Desktop на гэтым камп’ютары."),
         ("nd-desc:Enable UDP hole punching", "Падключацца да іншага камп’ютара напрамую, калі гэта магчыма, без рэтранслятара."),

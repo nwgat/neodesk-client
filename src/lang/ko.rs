@@ -1176,6 +1176,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "네트워크가 느리면 이미지 품질을 낮춥니다."),
         ("nd-desc:Capture screen using DirectX", "대부분의 Windows 컴퓨터에서 화면 캡처가 더 빠릅니다."),
         ("nd-desc:Enable hardware codec", "화면이 깨지면 이 옵션을 끄세요."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "세션과 음성 통화에 사용하는 마이크입니다."),
         ("nd-desc:Enable RDP session sharing", "이 컴퓨터의 Windows 원격 데스크톱 세션으로 들어오는 연결도 허용합니다."),
         ("nd-desc:Enable UDP hole punching", "가능하면 릴레이 서버 없이 원격 컴퓨터에 바로 연결합니다."),

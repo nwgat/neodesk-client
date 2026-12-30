@@ -1112,6 +1112,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Csökkenti a képminőséget, ha lassú a hálózat."),
         ("nd-desc:Capture screen using DirectX", "Gyorsabb képernyőrögzítés a legtöbb windowsos számítógépen."),
         ("nd-desc:Enable hardware codec", "Kapcsolja ki, ha a kép szétesik."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "A munkamenetekben és hanghívásokban használt mikrofon."),
         ("nd-desc:Enable RDP session sharing", "Kapcsolódás a számítógép Windows Távoli asztal-munkameneteihez is."),
         ("nd-desc:Enable UDP hole punching", "Közvetlen kapcsolódás a másik számítógéphez, ha lehetséges, továbbító-kiszolgáló nélkül."),

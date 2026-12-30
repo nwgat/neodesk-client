@@ -1112,6 +1112,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Zniža kakovost slike, ko je omrežje počasno."),
         ("nd-desc:Capture screen using DirectX", "Hitrejši zajem zaslona na večini računalnikov z Windows."),
         ("nd-desc:Enable hardware codec", "Izklopite, če slika razpada."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "Mikrofon za seje in glasovne klice."),
         ("nd-desc:Enable RDP session sharing", "Dovoli tudi povezave v seje oddaljenega namizja Windows na tem računalniku."),
         ("nd-desc:Enable UDP hole punching", "Neposredna povezava z drugim računalnikom, kadar je mogoča, brez posredniškega strežnika."),
