@@ -580,14 +580,23 @@ class IOSDraggableState extends State<IOSDraggable> {
 }
 
 /// The quality monitor's lines, label and value: "Speed 12.5 Mbit/s",
-/// "FPS 30", "Delay 35 ms", "Target bitrate 4 Mbit/s", then codec and
-/// chroma. A value not known yet is "-".
+/// "FPS 30", "Delay 35 ms", "Target bitrate 4 Mbit/s", "Resolution 1080p60",
+/// then codec and chroma. A value not known yet is "-".
 List<(String, String)> qualityMonitorRows(QualityMonitorData d) {
   final fps = d.fps;
   // The delay reads 0 while no frames come.
   final delay = d.delayMs == null
       ? null
       : (fps == null || fps.every((f) => f == 0) ? 0 : d.delayMs!);
+  final heights = d.heights;
+  final targetFps = d.targetFps;
+  final resolution = (heights == null || heights.isEmpty)
+      ? '-'
+      : heights
+          .map((h) => (targetFps != null && targetFps > 0)
+              ? '${h}p$targetFps'
+              : '${h}p')
+          .join(' ');
   return [
     (
       translate('Speed'),
@@ -601,6 +610,7 @@ List<(String, String)> qualityMonitorRows(QualityMonitorData d) {
           ? '-'
           : NdFormat.bitRate(d.targetBitrateKbps! * 1000)
     ),
+    (translate('Resolution'), resolution),
     (translate('Codec'), d.codecFormat ?? '-'),
     (translate('nd-tb-qm-chroma'), d.chroma ?? '-'),
   ];

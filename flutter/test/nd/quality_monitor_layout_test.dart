@@ -20,6 +20,8 @@ QualityMonitorData _data() => QualityMonitorData()
   ..fps = [60, 60]
   ..delayMs = 135
   ..targetBitrateKbps = 40000
+  ..heights = [2160, 1080]
+  ..targetFps = 60
   ..codecFormat = 'HEVC 10-bit HDR (HW)'
   ..chroma = '4:4:4';
 
@@ -66,7 +68,7 @@ void main() {
             .renderObjectList<RenderParagraph>(
                 find.descendant(of: panel, matching: find.byType(RichText)))
             .toList();
-        expect(texts, hasLength(12), reason: lang);
+        expect(texts, hasLength(14), reason: lang);
         for (final p in texts) {
           final text = p.text.toPlainText();
           final whole = p.getMaxIntrinsicWidth(double.infinity);

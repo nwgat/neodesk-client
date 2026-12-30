@@ -3520,6 +3520,13 @@ class QualityMonitorData {
 
   /// The bitrate the other side aims for, in kbit/s.
   int? targetBitrateKbps;
+
+  /// Resolution heights in pixels, one per display shown.
+  List<int>? heights;
+
+  /// Target frames per second configured for the session.
+  int? targetFps;
+
   String? codecFormat;
   String? chroma;
 }
@@ -3546,11 +3553,11 @@ class QualityMonitorModel with ChangeNotifier {
 
   updateQualityStatus(Map<String, dynamic> evt) {
     try {
+      final pi = parent.target?.ffiModel.pi;
       final speed = int.tryParse(evt['speed_bps'] ?? '');
       if (speed != null) _data.speedBps = speed;
       if (evt.containsKey('fps') && (evt['fps'] as String).isNotEmpty) {
         final fps = jsonDecode(evt['fps']) as Map<String, dynamic>;
-        final pi = parent.target?.ffiModel.pi;
         if (pi != null) {
           final currentDisplay = pi.currentDisplay;
           if (currentDisplay != kAllDisplayValue) {
@@ -3568,10 +3575,26 @@ class QualityMonitorModel with ChangeNotifier {
           _data.fps = null;
         }
       }
+      if (pi != null && pi.displays.isNotEmpty) {
+        final currentDisplay = pi.currentDisplay;
+        if (currentDisplay != kAllDisplayValue) {
+          final display = pi.tryGetDisplay(display: currentDisplay);
+          if (display != null && display.height > 0) {
+            _data.heights = [display.height];
+          }
+        } else {
+          final heights = [for (final d in pi.displays) d.height];
+          if (heights.every((h) => h > 0)) {
+            _data.heights = heights;
+          }
+        }
+      }
       final delay = int.tryParse(evt['delay'] ?? '');
       if (delay != null) _data.delayMs = delay;
       final bitrate = int.tryParse(evt['target_bitrate'] ?? '');
       if (bitrate != null) _data.targetBitrateKbps = bitrate;
+      final targetFps = int.tryParse(evt['target_fps'] ?? '');
+      if (targetFps != null && targetFps > 0) _data.targetFps = targetFps;
       if (evt.containsKey('codec_format') &&
           (evt['codec_format'] as String).isNotEmpty) {
         _data.codecFormat = evt['codec_format'];
