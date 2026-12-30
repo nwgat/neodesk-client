@@ -1112,6 +1112,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Vähendab pildikvaliteeti, kui võrk on aeglane."),
         ("nd-desc:Capture screen using DirectX", "Kiirem ekraanisalvestus enamikus Windowsi arvutites."),
         ("nd-desc:Enable hardware codec", "Lülita see välja, kui pilt laguneb."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "Mikrofon, mida kasutatakse seanssides ja häälkõnedes."),
         ("nd-desc:Enable RDP session sharing", "Luba ühendused ka selle arvuti Windowsi kaugtöölaua seanssidesse."),
         ("nd-desc:Enable UDP hole punching", "Ühenda võimaluse korral otse teise arvutiga, ilma releeserverita."),

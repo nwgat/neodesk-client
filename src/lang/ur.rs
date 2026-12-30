@@ -1196,6 +1196,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "نیٹ ورک سست ہو تو تصویر کا معیار کم کر دیتا ہے۔"),
         ("nd-desc:Capture screen using DirectX", "زیادہ تر Windows کمپیوٹرز پر سکرین تیزی سے کیپچر ہوتی ہے۔"),
         ("nd-desc:Enable hardware codec", "اگر تصویر ٹوٹنے لگے تو اسے بند کریں۔"),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "سیشنز اور صوتی کالز میں استعمال ہونے والا مائیکروفون۔"),
         ("nd-desc:Enable RDP session sharing", "اس کمپیوٹر کے Windows Remote Desktop سیشنز میں بھی کنکشن کی اجازت دیں۔"),
         ("nd-desc:Enable UDP hole punching", "جب ممکن ہو، ریلے سرور کے بغیر دوسرے کمپیوٹر سے براہِ راست کنیکٹ کریں۔"),

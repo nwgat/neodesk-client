@@ -1176,6 +1176,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Redueix la qualitat de la imatge quan la xarxa és lenta."),
         ("nd-desc:Capture screen using DirectX", "Captura de pantalla més ràpida a la majoria d'ordinadors amb Windows."),
         ("nd-desc:Enable hardware codec", "Desactiveu-ho si la imatge es trenca."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "El micròfon que s'utilitza a les sessions i a les trucades."),
         ("nd-desc:Enable RDP session sharing", "Permet també connexions a sessions de l'Escriptori remot de Windows en aquest ordinador."),
         ("nd-desc:Enable UDP hole punching", "Connecta directament amb l'altre ordinador quan es pot, sense el servidor repetidor."),

@@ -232,7 +232,7 @@ jobs:
       # Without the restored cache, vcpkg builds aom from source, which needs
       # NASM 2.x. Only on a cache miss, so the usual (cache found) run stays fast.
       - name: Install NASM
-        if: matrix.system == 'macOS' && steps.vcpkg-cache.outputs.cache-matched-key == ''
+        if: matrix.system == 'macOS' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/install-nasm-macos
 
       - name: Install vcpkg dependencies

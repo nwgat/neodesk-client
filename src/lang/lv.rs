@@ -1176,6 +1176,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nd-desc:Adaptive bitrate", "Samazina attēla kvalitāti, ja tīkls ir lēns."),
         ("nd-desc:Capture screen using DirectX", "Ātrāka ekrāna tveršana lielākajā daļā Windows datoru."),
         ("nd-desc:Enable hardware codec", "Izslēdziet, ja attēls izjūk."),
+        ("nd-desc:Auto-select best codec for hardware", "When codec is set to Auto, prefers AV1, then H.265, then H.264 on supported graphics cards before falling back to software codecs."),
         ("nd-desc:Audio Input Device", "Mikrofons, ko izmanto sesijās un balss zvanos."),
         ("nd-desc:Enable RDP session sharing", "Atļaut savienojumus arī ar šī datora Windows attālās darbvirsmas sesijām."),
         ("nd-desc:Enable UDP hole punching", "Savienoties tieši ar otru datoru, kad iespējams, bez releja servera."),
