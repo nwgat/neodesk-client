@@ -633,8 +633,16 @@ class _GeneralState extends State<_General> {
                 await bind.mainSetLocalOption(key: k, value: v ? 'Y' : 'N'),
           ),
           if (isWindows)
-            _OptionCheckBox(context, 'Use D3D rendering', kOptionD3DRender,
-                isServer: false),
+            _OptionCheckBox(
+              context,
+              'Use D3D rendering',
+              kOptionD3DRender,
+              isServer: false,
+              optGetter: () =>
+                  bind.mainGetLocalOption(key: kOptionD3DRender) != 'N',
+              optSetter: (k, v) async =>
+                  await bind.mainSetLocalOption(key: k, value: v ? 'Y' : 'N'),
+            ),
         ]));
         break;
     }
