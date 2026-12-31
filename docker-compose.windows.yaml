@@ -1,0 +1,43 @@
+# NeoDesk Client — local Windows amd64 Docker build
+# Requires Windows Docker Engine with Windows containers enabled.
+#
+# Usage:
+#   docker compose -f docker-compose.windows.yaml build
+#   docker compose -f docker-compose.windows.yaml run --rm build
+#
+# Output:
+#   .\dist\neodesk-windows-amd64\
+
+services:
+  build:
+    build:
+      context: .
+      dockerfile: Dockerfile.windows
+    image: neodesk-client-win-builder:local
+    # MSVC + vcpkg + LLVM + Rust compilation needs generous memory/CPU on Windows containers.
+    mem_limit: 12g
+    environment:
+      # Set to "1" to force regenerating src/bridge_generated*.rs and flutter/lib/generated_bridge*.dart
+      REGENERATE_BRIDGE: ${REGENERATE_BRIDGE:-0}
+      # Optional extra flags passed to build.py (e.g., "--vram")
+      EXTRA_BUILD_ARGS: ${EXTRA_BUILD_ARGS:-}
+    volumes:
+      # Repo checkout (read-write because bridge generation, flutter pub get, and target/ live here)
+      - type: bind
+        source: .
+        target: C:\src
+      # Compiled Windows Release binaries
+      - type: bind
+        source: ./dist
+        target: C:\out
+      # Persistent caches across builds
+      - vcpkg-bincache:C:\cache\vcpkg-bincache
+      - cargo-registry:C:\cargo\registry
+      - cargo-git:C:\cargo\git
+      - pub-cache:C:\cache\pub
+
+volumes:
+  vcpkg-bincache:
+  cargo-registry:
+  cargo-git:
+  pub-cache:
