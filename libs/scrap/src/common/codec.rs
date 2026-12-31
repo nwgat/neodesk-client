@@ -203,7 +203,11 @@ impl Encoder {
         #[allow(unused_mut)]
         let mut h265vram_encoding = false;
         #[allow(unused_mut)]
+        let mut h265vram_10bit_encoding = false;
+        #[allow(unused_mut)]
         let mut av1vram_encoding = false;
+        #[allow(unused_mut)]
+        let mut av1vram_10bit_encoding = false;
         #[cfg(feature = "vram")]
         if enable_vram_option(true) {
             if _all_support_h264_decoding {
@@ -212,13 +216,17 @@ impl Encoder {
                 }
             }
             if _all_support_h265_decoding {
-                if VRamEncoder::available(CodecFormat::H265).len() > 0 {
+                let h265_vram = VRamEncoder::available(CodecFormat::H265);
+                if !h265_vram.is_empty() {
                     h265vram_encoding = true;
+                    h265vram_10bit_encoding = h265_vram.iter().any(|c| c.bit_depth == 10);
                 }
             }
             if _all_support_av1_decoding {
-                if VRamEncoder::available(CodecFormat::AV1).len() > 0 {
+                let av1_vram = VRamEncoder::available(CodecFormat::AV1);
+                if !av1_vram.is_empty() {
                     av1vram_encoding = true;
+                    av1vram_10bit_encoding = av1_vram.iter().any(|c| c.bit_depth == 10);
                 }
             }
         }
@@ -244,6 +252,14 @@ impl Encoder {
             }
         }
         let av1_hw_encoding = av1vram_encoding || av1hw_encoding.is_some();
+        let av1_hw_10bit = av1vram_10bit_encoding
+            && decodings
+                .iter()
+                .all(|(_, s)| (s.ability_av1 & DECODING_ABILITY_10BIT) != 0);
+        let h265_hw_10bit = h265vram_10bit_encoding
+            && decodings
+                .iter()
+                .all(|(_, s)| (s.ability_h265 & DECODING_ABILITY_10BIT) != 0);
         let av1_useable = _all_support_av1_decoding && (!disable_av1() || av1_hw_encoding);
         let h264_useable =
             _all_support_h264_decoding && (h264vram_encoding || h264hw_encoding.is_some());
@@ -300,9 +316,11 @@ impl Encoder {
             vp8_useable,
             av1_useable,
             av1_hw_encoding,
+            av1_hw_10bit,
             av1_test,
             h264_useable,
             h265_useable,
+            h265_hw_10bit,
             low_memory,
         );
 
@@ -328,7 +346,7 @@ impl Encoder {
         };
         if decodings.len() > 0 {
             log::info!(
-                "usable: vp8={vp8_useable}, av1={av1_useable}, av1_hw={av1_hw_encoding}, h264={h264_useable}, h265={h265_useable}",
+                "usable: vp8={vp8_useable}, av1={av1_useable}, av1_hw={av1_hw_encoding}, av1_hw_10bit={av1_hw_10bit}, h264={h264_useable}, h265={h265_useable}, h265_hw_10bit={h265_hw_10bit}",
             );
             log::info!(
                 "connection count: {}, used preference: {:?}, auto_hw_codec: {}, encoder: {:?}",
@@ -962,14 +980,23 @@ fn select_auto_codec(
     vp8_useable: bool,
     av1_useable: bool,
     av1_hw_encoding: bool,
+    av1_hw_10bit: bool,
     av1_test: bool,
     h264_useable: bool,
     h265_useable: bool,
+    h265_hw_10bit: bool,
     low_memory: bool,
 ) -> CodecFormat {
     if prefer_best_hw {
+        // Order: AV1 HW 10-bit > AV1 HW 8-bit > HEVC HW 10-bit > HEVC HW 8-bit > H.264 8-bit HW > software
+        if av1_useable && av1_hw_10bit {
+            return CodecFormat::AV1;
+        }
         if av1_useable && av1_hw_encoding {
             return CodecFormat::AV1;
+        }
+        if h265_useable && h265_hw_10bit {
+            return CodecFormat::H265;
         }
         if h265_useable {
             return CodecFormat::H265;
@@ -1342,43 +1369,53 @@ mod tests {
 
     #[test]
     fn select_auto_codec_prefers_best_hardware_order() {
-        // HW AV1 beats HW H.265 and HW H.264, even on low-memory systems.
+        // AV1 HW 10-bit beats everything, even on low-memory systems.
         assert_eq!(
-            select_auto_codec(true, true, true, true, false, true, true, true),
+            select_auto_codec(true, true, true, true, true, false, true, true, true, true),
             CodecFormat::AV1
         );
-        // Without HW AV1, HW H.265 beats HW H.264 and SW AV1.
+        // AV1 HW 8-bit beats HEVC HW 10-bit, HEVC HW 8-bit, and H.264 8-bit HW.
         assert_eq!(
-            select_auto_codec(true, true, true, false, true, true, true, false),
+            select_auto_codec(true, true, true, true, false, false, true, true, true, true),
+            CodecFormat::AV1
+        );
+        // Without HW AV1, HEVC HW 10-bit beats H.264 HW and SW AV1.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, false, true, true, true, true, false),
             CodecFormat::H265
         );
-        // Without HW AV1 or HW H.265, HW H.264 beats SW AV1.
+        // Without HW AV1 or HEVC 10-bit, HEVC HW 8-bit beats H.264 HW and SW AV1.
         assert_eq!(
-            select_auto_codec(true, true, true, false, true, true, false, false),
+            select_auto_codec(true, true, true, false, false, true, true, true, false, false),
+            CodecFormat::H265
+        );
+        // Without HW AV1 or HW HEVC, H.264 8-bit HW beats SW AV1.
+        assert_eq!(
+            select_auto_codec(true, true, true, false, false, true, true, false, false, false),
             CodecFormat::H264
         );
         // Without HW codecs, SW AV1 is used when the CPU test passes.
         assert_eq!(
-            select_auto_codec(true, true, true, false, true, false, false, false),
+            select_auto_codec(true, true, true, false, false, true, false, false, false, false),
             CodecFormat::AV1
         );
         // Without HW codecs and when the AV1 CPU test fails, fall back to VP9.
         assert_eq!(
-            select_auto_codec(true, true, true, false, false, false, false, false),
+            select_auto_codec(true, true, true, false, false, false, false, false, false, false),
             CodecFormat::VP9
         );
         // Low-memory systems without HW codecs fall back to VP8 when usable.
         assert_eq!(
-            select_auto_codec(true, true, true, false, true, false, false, true),
+            select_auto_codec(true, true, true, false, false, true, false, false, false, true),
             CodecFormat::VP8
         );
         // If VP8 is unusable on low-memory systems, fall back to SW AV1 / VP9.
         assert_eq!(
-            select_auto_codec(true, false, true, false, true, false, false, true),
+            select_auto_codec(true, false, true, false, false, true, false, false, false, true),
             CodecFormat::AV1
         );
         assert_eq!(
-            select_auto_codec(true, false, false, false, false, false, false, true),
+            select_auto_codec(true, false, false, false, false, false, false, false, false, true),
             CodecFormat::VP9
         );
     }
@@ -1387,23 +1424,23 @@ mod tests {
     fn select_auto_codec_preserves_legacy_order_when_disabled() {
         // Legacy order prefers H.265 > H.264 > AV1 > VP9 > VP8 even with HW AV1.
         assert_eq!(
-            select_auto_codec(false, true, true, true, true, true, true, false),
+            select_auto_codec(false, true, true, true, true, true, true, true, true, false),
             CodecFormat::H265
         );
         assert_eq!(
-            select_auto_codec(false, true, true, true, true, true, false, false),
+            select_auto_codec(false, true, true, true, false, true, true, false, false, false),
             CodecFormat::H264
         );
         assert_eq!(
-            select_auto_codec(false, true, true, true, false, false, false, false),
+            select_auto_codec(false, true, true, true, false, false, false, false, false, false),
             CodecFormat::AV1
         );
         assert_eq!(
-            select_auto_codec(false, true, false, false, false, false, false, true),
+            select_auto_codec(false, true, false, false, false, false, false, false, false, true),
             CodecFormat::VP8
         );
         assert_eq!(
-            select_auto_codec(false, true, true, false, false, false, false, false),
+            select_auto_codec(false, true, true, false, false, false, false, false, false, false),
             CodecFormat::VP9
         );
     }

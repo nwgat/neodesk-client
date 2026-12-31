@@ -1,0 +1,16 @@
+diff --git a/libavcodec/amfenc_av1.c b/libavcodec/amfenc_av1.c
+index f2a959b..53fff10 100644
+--- a/libavcodec/amfenc_av1.c
++++ b/libavcodec/amfenc_av1.c
+@@ -268,7 +268,10 @@ FF_ENABLE_DEPRECATION_WARNINGS
+ 
+     AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_COLOR_BIT_DEPTH, color_depth);
+     AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_OUTPUT_COLOR_PROFILE, color_profile);
+-    if (color_depth == AMF_COLOR_BIT_DEPTH_8) {
++    if (color_depth == AMF_COLOR_BIT_DEPTH_8 ||
++        (avctx->color_trc != AVCOL_TRC_SMPTE2084 &&
++         avctx->color_trc != AVCOL_TRC_ARIB_STD_B67 &&
++         avctx->color_primaries != AVCOL_PRI_BT2020)) {
+         /// Color Transfer Characteristics (AMF matches ISO/IEC)
+         AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_OUTPUT_TRANSFER_CHARACTERISTIC, AMF_COLOR_TRANSFER_CHARACTERISTIC_BT709);
+         /// Color Primaries (AMF matches ISO/IEC)
