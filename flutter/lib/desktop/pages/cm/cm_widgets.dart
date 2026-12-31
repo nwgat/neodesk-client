@@ -956,7 +956,7 @@ class _CmSessionBarState extends State<CmSessionBar> {
             overflow: TextOverflow.ellipsis);
     return Container(
       height: 44,
-      padding: const EdgeInsets.only(left: 4, right: 4),
+      padding: const EdgeInsets.only(right: 4),
       decoration: BoxDecoration(
         color: c.bgFloat,
         borderRadius: NdSize.r,
@@ -964,41 +964,52 @@ class _CmSessionBarState extends State<CmSessionBar> {
         boxShadow: c.shadowFloat,
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        GestureDetector(
-          onPanStart: widget.onDrag == null ? null : (_) => widget.onDrag!(),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.move,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Icon(NdIcons.dragIndicator, size: 18, color: c.textMuted),
+        Flexible(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: widget.onDrag == null ? null : (_) => widget.onDrag!(),
+            child: MouseRegion(
+              cursor: widget.onDrag == null
+                  ? MouseCursor.defer
+                  : SystemMouseCursors.move,
+              child: SizedBox(
+                height: double.infinity,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 4),
+                    child: Icon(NdIcons.dragIndicator,
+                        size: 18, color: c.textMuted),
+                  ),
+                  const SizedBox(width: 4),
+                  if (!brand.named || (brandInSentence && brand.logo == null)) ...[
+                    const NdLogoMark(size: 18),
+                    const SizedBox(width: 10),
+                  ] else if (brandInSentence) ...[
+                    SizedBox(height: 18, width: 18, child: brand.logo),
+                    const SizedBox(width: 10),
+                  ] else ...[
+                    if (brand.logo != null) ...[
+                      SizedBox(height: 18, width: 18, child: brand.logo),
+                      const SizedBox(width: 8),
+                    ],
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 160),
+                      child: Text(brand.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.label.copyWith(fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(width: 1, height: 20, color: c.rule),
+                    const SizedBox(width: 12),
+                  ],
+                  Flexible(child: text),
+                  const SizedBox(width: 14),
+                ]),
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 4),
-        if (!brand.named || (brandInSentence && brand.logo == null)) ...[
-          const NdLogoMark(size: 18),
-          const SizedBox(width: 10),
-        ] else if (brandInSentence) ...[
-          SizedBox(height: 18, width: 18, child: brand.logo),
-          const SizedBox(width: 10),
-        ] else ...[
-          if (brand.logo != null) ...[
-            SizedBox(height: 18, width: 18, child: brand.logo),
-            const SizedBox(width: 8),
-          ],
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(brand.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.label.copyWith(fontWeight: FontWeight.w600)),
-          ),
-          const SizedBox(width: 12),
-          Container(width: 1, height: 20, color: c.rule),
-          const SizedBox(width: 12),
-        ],
-        Flexible(child: text),
-        const SizedBox(width: 14),
         if (brand.poweredBy) ...[
           NdPoweredBy(
               form: NdPoweredByForm.compact,

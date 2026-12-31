@@ -481,11 +481,18 @@ class ConnectionManagerState extends State<ConnectionManager>
       _seenJobs = jobs.length;
       final showFiles = hasFileSession || jobs.isNotEmpty;
       final name = people.length == 1 ? people.first : '';
+      final dpr = MediaQuery.devicePixelRatioOf(context);
       final content = CmBarWindow(
         onParts: isLinux
             ? (parts) => RdPlatformChannel.instance
                 .cutWindow(parts, radius: NdSize.radius)
-            : null,
+            : isWindows
+                ? (parts) => setMainWindowCut(
+                      parts,
+                      radius: NdSize.radius,
+                      devicePixelRatio: dpr,
+                    )
+                : null,
         bar: ExcludeFocus(
           excluding: guard,
           child: CmSessionBar(

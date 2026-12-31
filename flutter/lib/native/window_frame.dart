@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart' as win32;
@@ -56,5 +57,50 @@ void setMainWindowPlain(bool plain) {
         plain ? _kDwmwaColorNone : _kDwmwaColorDefault);
     _setDword(hwnd, _kDwmwaWindowCornerPreference,
         plain ? _kDwmwcpDoNotRound : _kDwmwcpDefault);
+  } catch (_) {}
+}
+
+/// Limits the main window on Windows to the rounded rectangles in [parts]
+/// (logical coordinates scaled by [devicePixelRatio]), or restores the full
+/// window when [parts] is empty.
+///
+/// This lets clicks in the transparent area around the floating session bar
+/// pass through to windows behind it.
+void setMainWindowCut(
+  List<Rect> parts, {
+  required double radius,
+  double devicePixelRatio = 1.0,
+}) {
+  if (!Platform.isWindows) return;
+  try {
+    final hwnd = _mainWindow();
+    if (hwnd == 0) return;
+    if (parts.isEmpty) {
+      win32.SetWindowRgn(hwnd, 0, win32.TRUE);
+      return;
+    }
+    final dpr = devicePixelRatio <= 0 ? 1.0 : devicePixelRatio;
+    final diameter = (radius * dpr * 2).round();
+    int combined = 0;
+    for (final part in parts) {
+      final left = (part.left * dpr).floor();
+      final top = (part.top * dpr).floor();
+      final right = (part.right * dpr).ceil() + 1;
+      final bottom = (part.bottom * dpr).ceil() + 1;
+      final rgn = win32.CreateRoundRectRgn(
+          left, top, right, bottom, diameter, diameter);
+      if (rgn == 0) continue;
+      if (combined == 0) {
+        combined = rgn;
+      } else {
+        win32.CombineRgn(combined, combined, rgn, win32.RGN_OR);
+        win32.DeleteObject(rgn);
+      }
+    }
+    if (combined == 0) return;
+    // SetWindowRgn takes ownership of the region handle on success.
+    if (win32.SetWindowRgn(hwnd, combined, win32.TRUE) == 0) {
+      win32.DeleteObject(combined);
+    }
   } catch (_) {}
 }
