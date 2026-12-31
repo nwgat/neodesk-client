@@ -30,6 +30,7 @@ vcpkg_from_github(
     patch/0012-fix-macos-big-sur-CVBufferCopyAttachments.patch
     patch/0013-amfenc-low-delay-defaults-and-reconfig.patch
     patch/0014-amfenc-av1-query-timeout-and-reconfig.patch
+    patch/0015-amfenc-av1-respect-sdr-color-trc.patch
 )
 
 if(SOURCE_PATH MATCHES " ")
