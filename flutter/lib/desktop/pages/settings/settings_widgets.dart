@@ -382,13 +382,12 @@ class _SettingsHighlightTargetState extends State<SettingsHighlightTarget>
         if (v <= 0) return child!;
         final barColor = Color.lerp(Colors.transparent, c.accent, v * 0.75)!;
         final fillColor = Color.lerp(Colors.transparent, c.accentTint, v)!;
-        return DecoratedBox(
+        return Container(
           decoration: BoxDecoration(
             color: fillColor,
             borderRadius: NdSize.r,
           ),
           foregroundDecoration: BoxDecoration(
-            borderRadius: NdSize.r,
             border: Border(left: BorderSide(color: barColor, width: 3)),
           ),
           child: child,
