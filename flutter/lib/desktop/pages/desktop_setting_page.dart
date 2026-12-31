@@ -919,8 +919,8 @@ class _GeneralState extends State<_General> {
                               exists ? TextDecoration.underline : null)),
                 ),
           control: Wrap(
-            spacing: NdSpace.s2,
-            runSpacing: NdSpace.s2,
+            spacing: NdSize.s2,
+            runSpacing: NdSize.s2,
             children: [
               NdButton(
                 label: tr('nd-logs-save-zip'),
