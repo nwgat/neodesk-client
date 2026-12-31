@@ -785,4 +785,32 @@ void main() {
     expect(find.text('From the NeoDesk web console'), findsOneWidget);
     await shot(tester, 'client-cm-card-named', b);
   });
+
+  testWidgets('bar drags from status text and leaves buttons clickable',
+      (tester) async {
+    var drags = 0;
+    var stops = 0;
+    await pumpScreen(
+      tester,
+      CmBarWindow(
+        bar: CmSessionBar(
+          text: cmBarText(['Mara Jensen'], recorded: false),
+          onDrag: () => drags++,
+          onChat: () {},
+          onStop: () => stops++,
+          onExpand: () {},
+        ),
+      ),
+      size: cmBarSize,
+    );
+    await tester.drag(
+      find.textContaining('Mara Jensen', findRichText: true),
+      const Offset(40, 20),
+    );
+    expect(drags, 1);
+    await tester.tap(find.text('Stop'));
+    await tester.pump();
+    expect(stops, 1);
+    expect(drags, 1);
+  });
 }

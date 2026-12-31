@@ -121,6 +121,7 @@ static void apply_cut(MyApplication* self) {
   gboolean transparent = gdk_screen_is_composited(screen) &&
       gtk_widget_get_visual(window) == gdk_screen_get_rgba_visual(screen);
   gtk_widget_shape_combine_region(window, transparent ? nullptr : self->cut);
+  gtk_widget_input_shape_combine_region(window, self->cut);
 }
 
 // Takes {"radius": r, "parts": [x, y, width, height, ...]}.
