@@ -45,9 +45,133 @@ String _relativeZipPath(Directory base, File file) {
   return idx >= 0 ? filePath.substring(idx + 1) : filePath;
 }
 
-/// Builds a standard ZIP archive containing all readable files in [logDir]
-/// plus any [extraEntries] (mapped from archive path to UTF-8 text).
-/// Returns `null` when neither yields any content.
+/// Regexes applied by [sanitizeLogText] to redact sensitive information from
+/// exported logs (usernames, paths, emails, keys, tokens, API URLs, etc.).
+final RegExp _pemPrivateKeyRe = RegExp(
+  r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----',
+  caseSensitive: false,
+);
+
+// Home directory paths on Windows, macOS, and Linux.
+final RegExp _winUserPathRe = RegExp(
+  r'([A-Za-z]:\\+Users\\+)([^\\/\s",;:\x27\)]+)',
+  caseSensitive: false,
+);
+final RegExp _unixUserPathRe = RegExp(
+  r'(/(?:Users|home)/)([^/\s",;:\x27\)]+)',
+);
+
+// Authorization headers and JWTs.
+final RegExp _authHeaderRe = RegExp(
+  r'((?:Authorization|Proxy-Authorization)\s*[:=]\s*(?:Bearer|Basic|Token)\s+)[^\s",;\x27]+',
+  caseSensitive: false,
+);
+final RegExp _bearerRe = RegExp(
+  r'(\bBearer\s+)[A-Za-z0-9._~+/=-]{8,}',
+  caseSensitive: false,
+);
+final RegExp _jwtRe = RegExp(
+  r'\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b',
+);
+
+// Well-known API key / token formats.
+final RegExp _knownKeyPrefixRe = RegExp(
+  r'\b(?:sk-[A-Za-z0-9_-]{16,}|pk_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|nd_(?:live|test|sec|key|tok)_[A-Za-z0-9_-]{12,})\b',
+);
+
+// Email addresses.
+final RegExp _emailRe = RegExp(
+  r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
+);
+
+// URLs pointing to APIs, telemetry, or containing embedded credentials/secrets.
+final RegExp _sensitiveUrlRe = RegExp(
+  r'''\b(?:https?|wss?)://(?:[^\s/@]+@[^\s"'<>)]+|[^\s"'<>)]*(?:(?:/api(?:/|\b)|//api\.|telemetry|[?&](?:api[_-]?key|apikey|token|access[_-]?token|auth|secret|password|sig|signature|key)=)[^\s"'<>)]*))''',
+  caseSensitive: false,
+);
+
+// Sensitive query string parameters (fallback for relative URLs / bare queries).
+final RegExp _sensitiveQueryParamRe = RegExp(
+  r'([?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|device[_-]?token|token|secret|password|passwd|pwd|sig|signature|auth)=)[^&\s"' "'" r'>)]+',
+  caseSensitive: false,
+);
+
+// Quoted key-value pairs (JSON, TOML, Rust Debug, logfmt): "field": "value" / field="value"
+final RegExp _sensitiveQuotedFieldRe = RegExp(
+  r'''(["']?\b(?:username|user_name|userName|login_user|user|account|email|api_key|api-key|apikey|x-api-key|api_url|api_server|api_endpoint|access_token|refresh_token|id_token|auth_token|device_token|session_token|enrollment_token|rollout_token|service_key|device_key|private_key|public_key|signing_key|server_key|secret_key|client_secret|token|secret|password|passwd|pwd|unlock_pin|pin|authorization|telemetry_id|machine_id|device_id|hwid|hw_id|relay_server|rendezvous_server|id_server|server_url)\b["']?\s*[:=]\s*["'])([^"'\r\n]*)(["'])''',
+  caseSensitive: false,
+);
+
+// Unquoted key-value pairs in plain log lines: username: alice, token=abc123
+final RegExp _sensitiveUnquotedFieldRe = RegExp(
+  r'''(\b(?:username|user_name|userName|login_user|api_key|api-key|apikey|x-api-key|api_url|api_server|api_endpoint|access_token|refresh_token|id_token|auth_token|device_token|session_token|enrollment_token|rollout_token|service_key|device_key|private_key|public_key|signing_key|server_key|secret_key|client_secret|token|secret|password|passwd|pwd|unlock_pin|pin|telemetry_id|machine_id|device_id|hwid|hw_id|relay_server|rendezvous_server|id_server|server_url)\b\s*[:=]\s*)(?!\[REDACTED)([^\s,;}\]"'\)]+)''',
+  caseSensitive: false,
+);
+
+// Standalone `telemetry` lines are omitted completely from exported logs.
+final RegExp _telemetryLineRe = RegExp(r'\btelemetry\b', caseSensitive: false);
+
+/// Removes telemetry lines and redacts usernames, user paths, emails, keys,
+/// tokens, secrets, passwords, and API URLs from log text.
+String sanitizeLogText(String text) {
+  if (text.isEmpty) return text;
+
+  // Strip multi-line PEM private key blocks first.
+  var sanitized = text.replaceAll(_pemPrivateKeyRe, '[REDACTED_PRIVATE_KEY]');
+
+  // Drop lines containing telemetry entries.
+  final hasTrailingNewline = sanitized.endsWith('\n');
+  final lines = sanitized.split('\n');
+  final kept = <String>[];
+  for (final line in lines) {
+    if (_telemetryLineRe.hasMatch(line)) continue;
+    kept.add(line);
+  }
+  sanitized = kept.join('\n');
+  if (hasTrailingNewline && sanitized.isNotEmpty && !sanitized.endsWith('\n')) {
+    sanitized = '$sanitized\n';
+  }
+
+  // Redact sensitive URLs and query parameters before generic field rules.
+  sanitized = sanitized.replaceAll(_sensitiveUrlRe, '[REDACTED_URL]');
+  sanitized = sanitized.replaceAllMapped(
+      _sensitiveQueryParamRe, (m) => '${m.group(1)}[REDACTED]');
+
+  // Redact auth headers, bearer tokens, JWTs, and known key prefixes.
+  sanitized = sanitized.replaceAllMapped(
+      _authHeaderRe, (m) => '${m.group(1)}[REDACTED]');
+  sanitized =
+      sanitized.replaceAllMapped(_bearerRe, (m) => '${m.group(1)}[REDACTED]');
+  sanitized = sanitized.replaceAll(_jwtRe, '[REDACTED_JWT]');
+  sanitized = sanitized.replaceAll(_knownKeyPrefixRe, '[REDACTED]');
+
+  // Redact sensitive quoted and unquoted key/value fields.
+  sanitized = sanitized.replaceAllMapped(
+    _sensitiveQuotedFieldRe,
+    (m) => '${m.group(1)}[REDACTED]${m.group(3)}',
+  );
+  sanitized = sanitized.replaceAllMapped(
+    _sensitiveUnquotedFieldRe,
+    (m) => '${m.group(1)}[REDACTED]',
+  );
+
+  // Redact user home directory paths and remaining email addresses.
+  sanitized = sanitized.replaceAllMapped(
+    _winUserPathRe,
+    (m) => '${m.group(1)}[REDACTED]',
+  );
+  sanitized = sanitized.replaceAllMapped(
+    _unixUserPathRe,
+    (m) => '${m.group(1)}[REDACTED]',
+  );
+  sanitized = sanitized.replaceAll(_emailRe, '[REDACTED_EMAIL]');
+
+  return sanitized;
+}
+
+/// Builds a standard ZIP archive containing sanitized copies of all readable
+/// files in [logDir] plus any [extraEntries] (mapped from archive path to
+/// UTF-8 text). Returns `null` when neither yields any content.
 Future<Uint8List?> buildLogsZipBytes(
   Directory logDir, {
   Map<String, String> extraEntries = const {},
@@ -59,10 +183,16 @@ Future<Uint8List?> buildLogsZipBytes(
   var added = 0;
   for (final file in files) {
     try {
-      final data = await file.readAsBytes();
+      final raw = await file.readAsBytes();
       final stat = await file.stat();
       final name = _relativeZipPath(logDir, file);
-      writer.addFile(name, data, modified: stat.modified);
+      final sanitized =
+          sanitizeLogText(utf8.decode(raw, allowMalformed: true));
+      writer.addFile(
+        name,
+        Uint8List.fromList(utf8.encode(sanitized)),
+        modified: stat.modified,
+      );
       added++;
     } catch (_) {
       // Skip locked or unreadable files and continue exporting the rest.
@@ -70,9 +200,11 @@ Future<Uint8List?> buildLogsZipBytes(
   }
   for (final entry in extraEntries.entries) {
     if (entry.value.isEmpty) continue;
+    final sanitized = sanitizeLogText(entry.value);
+    if (sanitized.isEmpty) continue;
     writer.addFile(
       entry.key.replaceAll('\\', '/'),
-      Uint8List.fromList(utf8.encode(entry.value)),
+      Uint8List.fromList(utf8.encode(sanitized)),
     );
     added++;
   }
@@ -80,7 +212,7 @@ Future<Uint8List?> buildLogsZipBytes(
   return writer.finish();
 }
 
-/// Writes a ZIP archive of all readable files in [logDir] (plus any
+/// Writes a ZIP archive of sanitized readable files in [logDir] (plus any
 /// [extraEntries]) to [savePath].
 /// Returns `true` when written, `false` when nothing was available to export.
 Future<bool> saveLogsToZip(
@@ -98,8 +230,8 @@ Future<bool> saveLogsToZip(
   return true;
 }
 
-/// Formats logs from [logDir] (plus any [extraEntries]) into clipboard-ready
-/// text, with [extraEntries] first and log files newest first.
+/// Formats sanitized logs from [logDir] (plus any [extraEntries]) into
+/// clipboard-ready text, with [extraEntries] first and log files newest first.
 ///
 /// Caps total output to roughly [maxBytes]; when a file exceeds the remaining
 /// budget, its tail is kept so the most recent log lines are preserved.
@@ -118,12 +250,14 @@ Future<String?> formatLogsForClipboard(
 
   for (final entry in extraEntries.entries) {
     if (entry.value.isEmpty) continue;
+    final sanitized = sanitizeLogText(entry.value);
+    if (sanitized.isEmpty) continue;
     final header = '===== ${entry.key} =====\n';
     if (buf.isNotEmpty) buf.write('\n');
     buf.write(header);
-    buf.write(entry.value);
-    if (!entry.value.endsWith('\n')) buf.write('\n');
-    remaining -= utf8.encode(header).length + utf8.encode(entry.value).length;
+    buf.write(sanitized);
+    if (!sanitized.endsWith('\n')) buf.write('\n');
+    remaining -= utf8.encode(header).length + utf8.encode(sanitized).length;
     added++;
   }
 
@@ -144,11 +278,11 @@ Future<String?> formatLogsForClipboard(
       if (raw.length > remaining && remaining > 0) {
         final slice = raw.sublist(raw.length - remaining);
         body = '... (earlier lines truncated)\n'
-            '${utf8.decode(slice, allowMalformed: true)}';
+            '${sanitizeLogText(utf8.decode(slice, allowMalformed: true))}';
         remaining = 0;
       } else {
-        body = utf8.decode(raw, allowMalformed: true);
-        remaining -= raw.length;
+        body = sanitizeLogText(utf8.decode(raw, allowMalformed: true));
+        remaining -= utf8.encode(body).length;
       }
       buf.write(body);
       if (body.isNotEmpty && !body.endsWith('\n')) {
