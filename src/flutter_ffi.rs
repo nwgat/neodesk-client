@@ -2846,6 +2846,10 @@ pub fn main_get_common(key: String) -> String {
     if key == "nd-screenshot" {
         return crate::nd_screenshot::take_json();
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if key == "nd-log-path" {
+        return config::Config::log_path().to_string_lossy().to_string();
+    }
     // Whether an organization's server manages this computer and an
     // administrator allowed it (onboard::server_stands_for_callers), for
     // Settings and the scam warning

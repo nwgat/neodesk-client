@@ -35,6 +35,7 @@ import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_hbb/utils/log_export.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
@@ -464,6 +465,7 @@ class _GeneralState extends State<_General> {
   final RxBool serviceStop =
       isWeb ? RxBool(false) : Get.find<RxBool>(tag: 'stop-service');
   RxBool serviceBtnEnabled = true.obs;
+  bool _logsBusy = false;
   final GlobalKey _minToolbarOptionKey = GlobalKey();
 
   @override
@@ -539,6 +541,7 @@ class _GeneralState extends State<_General> {
                 isServer: false),
           ]));
         }
+        if (!isWeb) children.add(logs(context));
         break;
       case _GeneralPart.recording:
         if (!isWeb) children.add(record(context));
@@ -827,6 +830,112 @@ class _GeneralState extends State<_General> {
         if (!(showRootDir && bind.isIncomingOnly()))
           folder('nd-set-recordings-folder', user_dir, user_dir_exists,
               change: true),
+      ]);
+    });
+  }
+
+  Future<void> _saveLogsAsZip(String logDir) async {
+    if (_logsBusy || logDir.isEmpty) return;
+    final dir = Directory(logDir);
+    if (!await dir.exists()) {
+      showToast(tr('nd-logs-empty'));
+      return;
+    }
+    String? savePath;
+    try {
+      savePath = await FilePicker.platform.saveFile(
+        dialogTitle: tr('nd-logs-save-zip'),
+        fileName: defaultLogsZipFileName(),
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+      );
+    } catch (e) {
+      debugPrint('Failed to open save dialog for logs: $e');
+      showToast(tr('nd-logs-failed'));
+      return;
+    }
+    if (savePath == null || savePath.isEmpty) return;
+    final targetPath =
+        savePath.toLowerCase().endsWith('.zip') ? savePath : '$savePath.zip';
+    setState(() => _logsBusy = true);
+    try {
+      final saved = await saveLogsToZip(dir, targetPath);
+      showToast(tr(saved ? 'nd-logs-saved' : 'nd-logs-empty'));
+    } catch (e) {
+      debugPrint('Failed to save logs zip: $e');
+      showToast(tr('nd-logs-failed'));
+    } finally {
+      if (mounted) setState(() => _logsBusy = false);
+    }
+  }
+
+  Future<void> _copyLogsToClipboard(String logDir) async {
+    if (_logsBusy || logDir.isEmpty) return;
+    final dir = Directory(logDir);
+    if (!await dir.exists()) {
+      showToast(tr('nd-logs-empty'));
+      return;
+    }
+    setState(() => _logsBusy = true);
+    try {
+      final text = await formatLogsForClipboard(dir);
+      if (text == null) {
+        showToast(tr('nd-logs-empty'));
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: text));
+      showToast(tr('nd-logs-copied'));
+    } catch (e) {
+      debugPrint('Failed to copy logs to clipboard: $e');
+      showToast(tr('nd-logs-failed'));
+    } finally {
+      if (mounted) setState(() => _logsBusy = false);
+    }
+  }
+
+  Widget logs(BuildContext context) {
+    return futureBuilder(future: () async {
+      final logDir = await bind.mainGetCommon(key: 'nd-log-path');
+      final exists = logDir.isNotEmpty && await Directory(logDir).exists();
+      return {'log_dir': logDir, 'exists': exists};
+    }(), hasData: (data) {
+      final map = data as Map<String, dynamic>;
+      final logDir = map['log_dir'] as String;
+      final exists = map['exists'] as bool;
+      final canAct = !_logsBusy && logDir.isNotEmpty;
+      return _Card(title: 'nd-sec-logs', children: [
+        SettingsRow(
+          label: tr('nd-set-row-logs'),
+          targetKey: 'nd-set-row-logs',
+          description: translateOrNull('nd-desc:nd-set-row-logs'),
+          below: logDir.isEmpty
+              ? null
+              : GestureDetector(
+                  onTap: exists ? () => launchUrl(Uri.file(logDir)) : null,
+                  child: Text(logDir,
+                      style: context.ndText.mono.copyWith(
+                          fontSize: 13,
+                          decoration:
+                              exists ? TextDecoration.underline : null)),
+                ),
+          control: Wrap(
+            spacing: NdSpace.s2,
+            runSpacing: NdSpace.s2,
+            children: [
+              NdButton(
+                label: tr('nd-logs-save-zip'),
+                size: NdButtonSize.sm,
+                onPressed: canAct ? () => _saveLogsAsZip(logDir) : null,
+              ),
+              NdButton(
+                label: tr('nd-logs-copy-clipboard'),
+                size: NdButtonSize.sm,
+                onPressed:
+                    canAct ? () => _copyLogsToClipboard(logDir) : null,
+              ),
+            ],
+          ),
+        ),
       ]);
     });
   }
