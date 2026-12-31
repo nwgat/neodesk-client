@@ -130,4 +130,40 @@ with zipfile.ZipFile(sys.argv[1], "r") as zf:
     expect(py.stdout, contains('hwcodec_config.json'));
     expect(py.stdout, contains('check-hwcodec-config/neodesk.log'));
   });
+
+  test('sanitizeLogText removes usernames, paths, keys, API URLs, and telemetry',
+      () {
+    const raw = '''
+INFO startup ok
+INFO log_path: C:\\Users\\alice\\AppData\\Roaming\\NeoDesk\\log, username: alice
+INFO mac=/Users/bob/Library/Logs/NeoDesk linux=/home/carol/.local/share/logs
+INFO account="alice@example.com" api_key="nd_live_1234567890abcdef"
+INFO Authorization: Bearer secret_bearer_token_123
+INFO jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.signaturepart123
+INFO GET https://api.neodesk.app/v1/devices?token=topsecret123&ok=1
+INFO telemetry event sent: {"device_id":"abc-123"}
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBK
+-----END PRIVATE KEY-----
+INFO keep_me=true
+''';
+    final clean = sanitizeLogText(raw);
+    expect(clean, contains('INFO startup ok'));
+    expect(clean, contains('INFO keep_me=true'));
+    expect(clean, contains(r'C:\Users\[REDACTED]\AppData\Roaming\NeoDesk\log'));
+    expect(clean, contains('/Users/[REDACTED]/Library/Logs/NeoDesk'));
+    expect(clean, contains('/home/[REDACTED]/.local/share/logs'));
+    expect(clean, isNot(contains('alice')));
+    expect(clean, isNot(contains('bob')));
+    expect(clean, isNot(contains('carol')));
+    expect(clean, isNot(contains('example.com')));
+    expect(clean, isNot(contains('nd_live_1234567890abcdef')));
+    expect(clean, isNot(contains('secret_bearer_token_123')));
+    expect(clean, isNot(contains('signaturepart123')));
+    expect(clean, isNot(contains('topsecret123')));
+    expect(clean, isNot(contains('api.neodesk.app')));
+    expect(clean, isNot(contains('telemetry')));
+    expect(clean, isNot(contains('MIIEvgIBADAN')));
+    expect(clean, contains('[REDACTED_PRIVATE_KEY]'));
+  });
 }
