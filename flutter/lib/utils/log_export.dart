@@ -45,11 +45,15 @@ String _relativeZipPath(Directory base, File file) {
   return idx >= 0 ? filePath.substring(idx + 1) : filePath;
 }
 
-/// Builds a standard ZIP archive containing all readable files in [logDir].
-/// Returns `null` when [logDir] contains no readable files.
-Future<Uint8List?> buildLogsZipBytes(Directory logDir) async {
+/// Builds a standard ZIP archive containing all readable files in [logDir]
+/// plus any [extraEntries] (mapped from archive path to UTF-8 text).
+/// Returns `null` when neither yields any content.
+Future<Uint8List?> buildLogsZipBytes(
+  Directory logDir, {
+  Map<String, String> extraEntries = const {},
+}) async {
   final files = await collectLogFiles(logDir);
-  if (files.isEmpty) return null;
+  if (files.isEmpty && extraEntries.isEmpty) return null;
 
   final writer = _ZipWriter();
   var added = 0;
@@ -64,14 +68,27 @@ Future<Uint8List?> buildLogsZipBytes(Directory logDir) async {
       // Skip locked or unreadable files and continue exporting the rest.
     }
   }
+  for (final entry in extraEntries.entries) {
+    if (entry.value.isEmpty) continue;
+    writer.addFile(
+      entry.key.replaceAll('\\', '/'),
+      Uint8List.fromList(utf8.encode(entry.value)),
+    );
+    added++;
+  }
   if (added == 0) return null;
   return writer.finish();
 }
 
-/// Writes a ZIP archive of all readable files in [logDir] to [savePath].
-/// Returns `true` when written, `false` when no log files were found.
-Future<bool> saveLogsToZip(Directory logDir, String savePath) async {
-  final bytes = await buildLogsZipBytes(logDir);
+/// Writes a ZIP archive of all readable files in [logDir] (plus any
+/// [extraEntries]) to [savePath].
+/// Returns `true` when written, `false` when nothing was available to export.
+Future<bool> saveLogsToZip(
+  Directory logDir,
+  String savePath, {
+  Map<String, String> extraEntries = const {},
+}) async {
+  final bytes = await buildLogsZipBytes(logDir, extraEntries: extraEntries);
   if (bytes == null) return false;
   final outFile = File(savePath);
   if (!await outFile.parent.exists()) {
@@ -81,21 +98,34 @@ Future<bool> saveLogsToZip(Directory logDir, String savePath) async {
   return true;
 }
 
-/// Formats logs from [logDir] into clipboard-ready text, newest files first.
+/// Formats logs from [logDir] (plus any [extraEntries]) into clipboard-ready
+/// text, with [extraEntries] first and log files newest first.
 ///
 /// Caps total output to roughly [maxBytes]; when a file exceeds the remaining
 /// budget, its tail is kept so the most recent log lines are preserved.
-/// Returns `null` when no readable log files exist.
+/// Returns `null` when nothing was available to copy.
 Future<String?> formatLogsForClipboard(
   Directory logDir, {
   int maxBytes = kDefaultLogClipboardMaxBytes,
+  Map<String, String> extraEntries = const {},
 }) async {
   final files = await collectLogFiles(logDir);
-  if (files.isEmpty) return null;
+  if (files.isEmpty && extraEntries.isEmpty) return null;
 
   final buf = StringBuffer();
   var remaining = maxBytes;
   var added = 0;
+
+  for (final entry in extraEntries.entries) {
+    if (entry.value.isEmpty) continue;
+    final header = '===== ${entry.key} =====\n';
+    if (buf.isNotEmpty) buf.write('\n');
+    buf.write(header);
+    buf.write(entry.value);
+    if (!entry.value.endsWith('\n')) buf.write('\n');
+    remaining -= utf8.encode(header).length + utf8.encode(entry.value).length;
+    added++;
+  }
 
   for (final file in files) {
     if (remaining <= 0) {

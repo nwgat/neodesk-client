@@ -97,4 +97,37 @@ print(json.dumps(data))
     expect(truncated, contains('TAIL_DATA'));
     expect(truncated, isNot(contains('HEAD_DATA')));
   });
+
+  test('extraEntries includes hwcodec_config.json alongside hwcodec probe logs',
+      () async {
+    final logDir = await Directory('${tempDir.path}/hwlogs').create();
+    final probeDir =
+        await Directory('${logDir.path}/check-hwcodec-config').create();
+    await File('${probeDir.path}/neodesk.log')
+        .writeAsString('INFO probe ok\n');
+
+    final extras = {'hwcodec_config.json': '{"ram_encode":[]}'};
+    final clip = await formatLogsForClipboard(logDir, extraEntries: extras);
+    expect(clip, isNotNull);
+    expect(clip!.indexOf('hwcodec_config.json'),
+        lessThan(clip.indexOf('check-hwcodec-config/neodesk.log')));
+    expect(clip, contains('{"ram_encode":[]}'));
+    expect(clip, contains('INFO probe ok'));
+
+    final zipPath = '${tempDir.path}/hw.zip';
+    expect(await saveLogsToZip(logDir, zipPath, extraEntries: extras), isTrue);
+    final py = await Process.run('python3', [
+      '-c',
+      '''
+import json, zipfile, sys
+with zipfile.ZipFile(sys.argv[1], "r") as zf:
+    assert zf.testzip() is None
+    print(json.dumps(sorted(zf.namelist())))
+''',
+      zipPath,
+    ]);
+    expect(py.exitCode, 0, reason: '${py.stderr}');
+    expect(py.stdout, contains('hwcodec_config.json'));
+    expect(py.stdout, contains('check-hwcodec-config/neodesk.log'));
+  });
 }
