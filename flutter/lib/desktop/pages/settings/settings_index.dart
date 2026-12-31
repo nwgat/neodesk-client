@@ -102,6 +102,7 @@ const kSettingsIndex = <SettingsIndexEntry>[
   SettingsIndexEntry('general', 'nd-sec-recording', 'Automatically record outgoing sessions', 'nd-desc:Automatically record outgoing sessions', 'switch', false, '', [], ''),
   SettingsIndexEntry('general', 'nd-sec-recording', 'Automatically record incoming sessions', 'nd-desc:Automatically record incoming sessions', 'switch', false, '', [], ''),
   SettingsIndexEntry('general', 'nd-sec-recording', 'nd-set-row-recordings-folder', 'nd-desc:nd-set-row-recordings-folder', 'button', false, 'Change', [], ''),
+  SettingsIndexEntry('general', 'nd-sec-logs', 'nd-set-row-logs', 'nd-desc:nd-set-row-logs', 'button', false, 'Save as ZIP', [], ''),
   SettingsIndexEntry('security', 'nd-sec-connections-to-this-computer', 'nd-set-allow-connections', 'nd-desc:nd-set-allow-connections', 'switch', true, '', [], ''),
   SettingsIndexEntry('security', 'Permissions', 'Custom', 'nd-desc:nd-set-row-access', 'select', false, 'Custom', ['Custom', 'Full Access', 'Screen Share'], ''),
   SettingsIndexEntry('security', 'Permissions', 'Full Access', 'nd-desc:nd-set-row-access', 'select', false, 'Full Access', ['Custom', 'Full Access', 'Screen Share'], ''),
