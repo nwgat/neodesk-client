@@ -2850,6 +2850,14 @@ pub fn main_get_common(key: String) -> String {
     if key == "nd-log-path" {
         return config::Config::log_path().to_string_lossy().to_string();
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if key == "nd-hwcodec-config" {
+        #[cfg(feature = "hwcodec")]
+        return serde_json::to_string_pretty(&scrap::hwcodec::HwCodecConfig::get())
+            .unwrap_or_default();
+        #[cfg(not(feature = "hwcodec"))]
+        return String::new();
+    }
     // Whether an organization's server manages this computer and an
     // administrator allowed it (onboard::server_stands_for_callers), for
     // Settings and the scam warning

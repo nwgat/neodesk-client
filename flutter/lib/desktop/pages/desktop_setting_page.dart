@@ -834,10 +834,23 @@ class _GeneralState extends State<_General> {
     });
   }
 
+  Future<Map<String, String>> _hwcodecLogExtras() async {
+    try {
+      final hwcodecConfig = await bind.mainGetCommon(key: 'nd-hwcodec-config');
+      if (hwcodecConfig.trim().isNotEmpty) {
+        return {'hwcodec_config.json': hwcodecConfig};
+      }
+    } catch (e) {
+      debugPrint('Failed to read hwcodec config for logs: $e');
+    }
+    return const {};
+  }
+
   Future<void> _saveLogsAsZip(String logDir) async {
     if (_logsBusy || logDir.isEmpty) return;
     final dir = Directory(logDir);
-    if (!await dir.exists()) {
+    final extras = await _hwcodecLogExtras();
+    if (!await dir.exists() && extras.isEmpty) {
       showToast(tr('nd-logs-empty'));
       return;
     }
@@ -859,7 +872,8 @@ class _GeneralState extends State<_General> {
         savePath.toLowerCase().endsWith('.zip') ? savePath : '$savePath.zip';
     setState(() => _logsBusy = true);
     try {
-      final saved = await saveLogsToZip(dir, targetPath);
+      final saved =
+          await saveLogsToZip(dir, targetPath, extraEntries: extras);
       showToast(tr(saved ? 'nd-logs-saved' : 'nd-logs-empty'));
     } catch (e) {
       debugPrint('Failed to save logs zip: $e');
@@ -872,13 +886,14 @@ class _GeneralState extends State<_General> {
   Future<void> _copyLogsToClipboard(String logDir) async {
     if (_logsBusy || logDir.isEmpty) return;
     final dir = Directory(logDir);
-    if (!await dir.exists()) {
+    final extras = await _hwcodecLogExtras();
+    if (!await dir.exists() && extras.isEmpty) {
       showToast(tr('nd-logs-empty'));
       return;
     }
     setState(() => _logsBusy = true);
     try {
-      final text = await formatLogsForClipboard(dir);
+      final text = await formatLogsForClipboard(dir, extraEntries: extras);
       if (text == null) {
         showToast(tr('nd-logs-empty'));
         return;
