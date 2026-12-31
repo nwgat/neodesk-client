@@ -104,6 +104,8 @@ pub struct Decoder {
     #[cfg(feature = "vram")]
     av1_vram: Option<VRamDecoder>,
     #[cfg(feature = "hwcodec")]
+    av1_ram: Option<HwRamDecoder>,
+    #[cfg(feature = "hwcodec")]
     h264_ram: Option<HwRamDecoder>,
     #[cfg(feature = "hwcodec")]
     h265_ram: Option<HwRamDecoder>,
@@ -548,7 +550,7 @@ impl Decoder {
         #[cfg(feature = "vram")]
         let mut av1_vram = None;
         #[cfg(feature = "hwcodec")]
-        let (mut h264_ram, mut h265_ram) = (None, None);
+        let (mut av1_ram, mut h264_ram, mut h265_ram) = (None, None, None);
         #[cfg(feature = "vram")]
         let (mut h264_vram, mut h265_vram) = (None, None);
         #[cfg(feature = "mediacodec")]
@@ -582,6 +584,14 @@ impl Decoder {
                         Err(e) => log::error!("create AV1 vram decoder failed: {}", e),
                     }
                     valid = av1_vram.is_some();
+                }
+                #[cfg(feature = "hwcodec")]
+                if !valid && HwRamDecoder::is_hw_available(format) {
+                    match HwRamDecoder::new(format) {
+                        Ok(v) => av1_ram = Some(v),
+                        Err(e) => log::error!("create AV1 ram decoder failed: {}", e),
+                    }
+                    valid = av1_ram.is_some();
                 }
                 if !valid {
                     match AomDecoder::new() {
@@ -659,6 +669,8 @@ impl Decoder {
             #[cfg(feature = "vram")]
             av1_vram,
             #[cfg(feature = "hwcodec")]
+            av1_ram,
+            #[cfg(feature = "hwcodec")]
             h264_ram,
             #[cfg(feature = "hwcodec")]
             h265_ram,
@@ -695,7 +707,8 @@ impl Decoder {
             return true;
         }
         #[cfg(feature = "hwcodec")]
-        if self.h264_ram.as_ref().is_some_and(|d| d.is_hardware())
+        if self.av1_ram.as_ref().is_some_and(|d| d.is_hardware())
+            || self.h264_ram.as_ref().is_some_and(|d| d.is_hardware())
             || self.h265_ram.as_ref().is_some_and(|d| d.is_hardware())
         {
             return true;
@@ -733,6 +746,11 @@ impl Decoder {
                     *chroma = Some(Chroma::I420);
                     *_pixelbuffer = false;
                     return Decoder::handle_vram_video_frame(decoder, av1s, _texture);
+                }
+                #[cfg(feature = "hwcodec")]
+                if let Some(decoder) = &mut self.av1_ram {
+                    *chroma = Some(Chroma::I420);
+                    return Decoder::handle_hwram_video_frame(decoder, av1s, rgb, &mut self.i420);
                 }
                 if let Some(av1) = &mut self.av1 {
                     Decoder::handle_av1s_video_frame(av1, av1s, rgb, chroma)
@@ -1030,10 +1048,15 @@ pub fn enable_directx_capture() -> bool {
     option2bool(OPTION, &Config::get_option(OPTION))
 }
 
+#[cfg(any(windows, test))]
+fn allow_d3d_render_value(value: &str) -> bool {
+    value != "N"
+}
+
 #[cfg(windows)]
 pub fn allow_d3d_render() -> bool {
     use hbb_common::config::keys::OPTION_ALLOW_D3D_RENDER as OPTION;
-    option2bool(OPTION, &hbb_common::config::LocalConfig::get_option(OPTION))
+    allow_d3d_render_value(&hbb_common::config::LocalConfig::get_option(OPTION))
 }
 
 pub const BR_BEST: f32 = 1.5;
@@ -1383,5 +1406,12 @@ mod tests {
             select_auto_codec(false, true, true, false, false, false, false, false),
             CodecFormat::VP9
         );
+    }
+
+    #[test]
+    fn allow_d3d_render_defaults_to_enabled() {
+        assert!(allow_d3d_render_value(""));
+        assert!(allow_d3d_render_value("Y"));
+        assert!(!allow_d3d_render_value("N"));
     }
 }

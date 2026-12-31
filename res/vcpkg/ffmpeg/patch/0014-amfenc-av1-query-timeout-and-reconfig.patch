@@ -1,0 +1,70 @@
+diff --git a/libavcodec/amfenc.c b/libavcodec/amfenc.c
+index 9e1a318..3dfdf89 100644
+--- a/libavcodec/amfenc.c
++++ b/libavcodec/amfenc.c
+@@ -670,6 +670,14 @@ static int reconfig_encoder(AVCodecContext *avctx)
+             AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_HEVC_TARGET_BITRATE, avctx->bit_rate);
+             if (is_cbr && avctx->bit_rate <= old_bitrate)
+                 AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_HEVC_PEAK_BITRATE, avctx->bit_rate);
++        } else if (avctx->codec->id == AV_CODEC_ID_AV1) {
++            int is_cbr = ctx->rate_control_mode == AMF_VIDEO_ENCODER_AV1_RATE_CONTROL_METHOD_CBR ||
++                         ctx->rate_control_mode == AMF_VIDEO_ENCODER_AV1_RATE_CONTROL_METHOD_HIGH_QUALITY_CBR;
++            if (is_cbr && avctx->bit_rate > old_bitrate)
++                AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_PEAK_BITRATE, avctx->bit_rate);
++            AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_TARGET_BITRATE, avctx->bit_rate);
++            if (is_cbr && avctx->bit_rate <= old_bitrate)
++                AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_PEAK_BITRATE, avctx->bit_rate);
+         }
+     }
+     if (avctx->framerate.num > 0 && avctx->framerate.den > 0 &&
+@@ -684,6 +692,8 @@ static int reconfig_encoder(AVCodecContext *avctx)
+             AMF_ASSIGN_PROPERTY_RATE(res, ctx->encoder, AMF_VIDEO_ENCODER_FRAMERATE, framerate);
+         } else if (avctx->codec->id == AV_CODEC_ID_HEVC) {
+             AMF_ASSIGN_PROPERTY_RATE(res, ctx->encoder, AMF_VIDEO_ENCODER_HEVC_FRAMERATE, framerate);
++        } else if (avctx->codec->id == AV_CODEC_ID_AV1) {
++            AMF_ASSIGN_PROPERTY_RATE(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_FRAMERATE, framerate);
+         }
+     }
+     return 0;
+diff --git a/libavcodec/amfenc_av1.c b/libavcodec/amfenc_av1.c
+index 2a7a782..f2a959b 100644
+--- a/libavcodec/amfenc_av1.c
++++ b/libavcodec/amfenc_av1.c
+@@ -123,6 +123,7 @@ static const AVOption options[] = {
+     { "none",                   "", 0, AV_OPT_TYPE_CONST, {.i64 = AMF_VIDEO_ENCODER_AV1_ALIGNMENT_MODE_NO_RESTRICTIONS          }, 0, 0, VE, .unit = "align" },
+ 
+     { "log_to_dbg",     "Enable AMF logging to debug output",   OFFSET(log_to_dbg), AV_OPT_TYPE_BOOL,{.i64 = 0 }, 0, 1, VE },
++    { "query_timeout", "Timeout for QueryOutput call in ms", OFFSET(query_timeout), AV_OPT_TYPE_INT64, { .i64 = -1 }, -1, 1000, VE },
+ 
+     //Pre Analysis options
+     { "preanalysis",                            "Enable preanalysis",                                           OFFSET(preanalysis),                            AV_OPT_TYPE_BOOL,   {.i64 = -1 }, -1, 1, VE },
+@@ -211,6 +212,19 @@ FF_ENABLE_DEPRECATION_WARNINGS
+     if ((ret = ff_amf_encode_init(avctx)) < 0)
+         return ret;
+ 
++    if (avctx->flags & AV_CODEC_FLAG_LOW_DELAY) {
++        if (ctx->usage == -1)
++            ctx->usage = AMF_VIDEO_ENCODER_AV1_USAGE_ULTRA_LOW_LATENCY;
++        if (ctx->quality == -1)
++            ctx->quality = AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET_SPEED;
++        if (ctx->latency == -1)
++            ctx->latency = AMF_VIDEO_ENCODER_AV1_ENCODING_LATENCY_MODE_LOWEST_LATENCY;
++        if (ctx->skip_frame == -1)
++            ctx->skip_frame = 0;
++        if (ctx->filler_data == -1)
++            ctx->filler_data = 0;
++    }
++
+     // init static parameters
+     if (ctx->usage != -1) {
+         AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_USAGE, ctx->usage);
+@@ -220,6 +234,9 @@ FF_ENABLE_DEPRECATION_WARNINGS
+ 
+     AMF_ASSIGN_PROPERTY_RATE(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_FRAMERATE, framerate);
+ 
++    if (ctx->query_timeout >= 0)
++        AMF_ASSIGN_PROPERTY_INT64(res, ctx->encoder, AMF_VIDEO_ENCODER_AV1_QUERY_TIMEOUT, ctx->query_timeout);
++
+     switch (avctx->profile) {
+     case AV_PROFILE_AV1_MAIN:
+         profile = AMF_VIDEO_ENCODER_AV1_PROFILE_MAIN;

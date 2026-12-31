@@ -1304,6 +1304,7 @@ pub fn supported_hwdecodings() -> SupportedHwDecodings {
     {
         result.h264_hw |= scrap::hwcodec::HwRamDecoder::is_hw_available(scrap::CodecFormat::H264);
         result.h265_hw |= scrap::hwcodec::HwRamDecoder::is_hw_available(scrap::CodecFormat::H265);
+        result.av1_hw |= scrap::hwcodec::HwRamDecoder::is_hw_available(scrap::CodecFormat::AV1);
     }
     #[cfg(feature = "mediacodec")]
     if scrap::codec::enable_hwcodec_option() {

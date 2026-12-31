@@ -29,6 +29,7 @@ vcpkg_from_github(
     patch/0011-android-mediacodec-encode-align-64.patch
     patch/0012-fix-macos-big-sur-CVBufferCopyAttachments.patch
     patch/0013-amfenc-low-delay-defaults-and-reconfig.patch
+    patch/0014-amfenc-av1-query-timeout-and-reconfig.patch
 )
 
 if(SOURCE_PATH MATCHES " ")
