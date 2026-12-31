@@ -60,6 +60,28 @@ void setMainWindowPlain(bool plain) {
   } catch (_) {}
 }
 
+// Region combine mode (wingdi.h) and GDI32 region functions not exposed by
+// package:win32.
+const _kRgnOr = 2;
+
+final DynamicLibrary _gdi32 = DynamicLibrary.open('gdi32.dll');
+
+final int Function(int x1, int y1, int x2, int y2, int w, int h)
+    _createRoundRectRgn = _gdi32.lookupFunction<
+        IntPtr Function(
+            Int32 x1, Int32 y1, Int32 x2, Int32 y2, Int32 w, Int32 h),
+        int Function(int x1, int y1, int x2, int y2, int w, int h)>(
+      'CreateRoundRectRgn',
+    );
+
+final int Function(int hrgnDst, int hrgnSrc1, int hrgnSrc2, int iMode)
+    _combineRgn = _gdi32.lookupFunction<
+        Int32 Function(
+            IntPtr hrgnDst, IntPtr hrgnSrc1, IntPtr hrgnSrc2, Int32 iMode),
+        int Function(int hrgnDst, int hrgnSrc1, int hrgnSrc2, int iMode)>(
+      'CombineRgn',
+    );
+
 /// Limits the main window on Windows to the rounded rectangles in [parts]
 /// (logical coordinates scaled by [devicePixelRatio]), or restores the full
 /// window when [parts] is empty.
@@ -87,13 +109,13 @@ void setMainWindowCut(
       final top = (part.top * dpr).floor();
       final right = (part.right * dpr).ceil() + 1;
       final bottom = (part.bottom * dpr).ceil() + 1;
-      final rgn = win32.CreateRoundRectRgn(
-          left, top, right, bottom, diameter, diameter);
+      final rgn =
+          _createRoundRectRgn(left, top, right, bottom, diameter, diameter);
       if (rgn == 0) continue;
       if (combined == 0) {
         combined = rgn;
       } else {
-        win32.CombineRgn(combined, combined, rgn, win32.RGN_OR);
+        _combineRgn(combined, combined, rgn, _kRgnOr);
         win32.DeleteObject(rgn);
       }
     }
